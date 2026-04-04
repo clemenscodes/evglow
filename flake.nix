@@ -19,77 +19,81 @@
     };
   };
 
-  outputs = {
-    self,
-    nixpkgs,
-    flake-parts,
-    crane,
-    rust-overlay,
-    ...
-  } @ inputs: let
-    system = "x86_64-linux";
+  outputs =
+    {
+      self,
+      nixpkgs,
+      flake-parts,
+      crane,
+      rust-overlay,
+      ...
+    }@inputs:
+    let
+      system = "x86_64-linux";
 
-    pkgs = import nixpkgs {
-      inherit system;
-      overlays = [(import rust-overlay)];
-    };
+      pkgs = import nixpkgs {
+        inherit system;
+        overlays = [ (import rust-overlay) ];
+      };
 
-    inherit (pkgs) lib;
+      rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
 
-    rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+      craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
 
-    craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
+      evglow = pkgs.callPackage ./nix/package.nix { inherit craneLib; };
 
-    evglow = pkgs.callPackage ./nix/package.nix {inherit craneLib;};
-
-    # Reuse the dep artifacts from the package build for checks so they
-    # don't get rebuilt a second time.
-    inherit (evglow.passthru) src commonArgs cargoArtifacts;
-  in
-    flake-parts.lib.mkFlake {inherit inputs;} {
-      systems = [system];
+      # Reuse the dep artifacts from the package build for checks so they
+      # don't get rebuilt a second time.
+      inherit (evglow.passthru) src commonArgs cargoArtifacts;
+    in
+    flake-parts.lib.mkFlake { inherit inputs; } {
+      systems = [ system ];
 
       flake = {
         nixosModules.evglow = import ./nix/module.nix self;
         nixosModules.default = import ./nix/module.nix self;
       };
 
-      perSystem = {
-        config,
-        system,
-        ...
-      }: {
-        formatter = pkgs.alejandra;
+      perSystem =
+        {
+          config,
+          system,
+          ...
+        }:
+        {
+          formatter = pkgs.alejandra;
 
-        checks = {
-          fmt = craneLib.cargoFmt {inherit src;};
+          checks = {
+            fmt = craneLib.cargoFmt { inherit src; };
 
-          clippy = craneLib.cargoClippy (commonArgs
-            // {
-              inherit cargoArtifacts;
-              cargoClippyExtraArgs = "--all-targets -- --deny warnings";
-            });
+            clippy = craneLib.cargoClippy (
+              commonArgs
+              // {
+                inherit cargoArtifacts;
+                cargoClippyExtraArgs = "--all-targets -- --deny warnings";
+              }
+            );
+          };
+
+          packages = {
+            default = evglow;
+            inherit evglow;
+          };
+
+          devShells.default = craneLib.devShell {
+            checks = self.checks.${system};
+            buildInputs = with pkgs; [ udev ];
+            nativeBuildInputs = with pkgs; [
+              pkg-config
+              rust-analyzer
+              cargo-watch
+              evtest
+              websocat
+            ];
+            RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
+            RUST_BACKTRACE = 1;
+          };
         };
-
-        packages = {
-          default = evglow;
-          inherit evglow;
-        };
-
-        devShells.default = craneLib.devShell {
-          checks = self.checks.${system};
-          buildInputs = with pkgs; [udev];
-          nativeBuildInputs = with pkgs; [
-            pkg-config
-            rust-analyzer
-            cargo-watch
-            evtest
-            websocat
-          ];
-          RUST_SRC_PATH = "${rustToolchain}/lib/rustlib/src/rust/library";
-          RUST_BACKTRACE = 1;
-        };
-      };
     };
 
   nixConfig = {

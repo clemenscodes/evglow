@@ -23,7 +23,7 @@ Physical keyboard
 - **Config file** — TOML config file support; CLI flags override file values
 - **WebSocket protocol** — simple JSON stream; write your own overlay in any language
 - **Built-in QWERTY and QWERTZ layouts** — served as a transparent browser overlay, ready for OBS
-- **Privacy mode** *(requires Hyprland)* — uses Hyprland IPC to suppress keypresses when a non-allowed window is focused, preventing accidental exposure of passwords or private messages in your stream
+- **Privacy mode** _(requires Hyprland)_ — uses Hyprland IPC to suppress keypresses when a non-allowed window is focused, preventing accidental exposure of passwords or private messages in your stream
 - **NixOS module** — proper `nixosModules.evglow` output; generates a config file and wraps the binary so `exec-once = evglow` works in Hyprland out of the box
 
 ---
@@ -209,11 +209,11 @@ websocat ws://127.0.0.1:7331/ws
 
 ## HTTP endpoints
 
-| Endpoint      | Description                                                        |
-| ------------- | ------------------------------------------------------------------ |
-| `GET /`       | Built-in virtual keyboard UI                                       |
-| `GET /ws`     | WebSocket upgrade                                                  |
-| `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI  |
+| Endpoint      | Description                                                       |
+| ------------- | ----------------------------------------------------------------- |
+| `GET /`       | Built-in virtual keyboard UI                                      |
+| `GET /ws`     | WebSocket upgrade                                                 |
+| `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI |
 
 ---
 
@@ -221,10 +221,14 @@ websocat ws://127.0.0.1:7331/ws
 
 When `--class` and/or `--title` are given, evglow connects to the Hyprland IPC socket and monitors focus changes. The filter is an **AND**: both conditions must match for the window to be considered allowed.
 
-| Flag              | Meaning                                                |
-| ----------------- | ------------------------------------------------------ |
-| `--class PATTERN` | Window class must contain `PATTERN` (case-insensitive) |
-| `--title PATTERN` | Window title must contain `PATTERN` (case-insensitive) |
+### Pattern matching
+
+Patterns are **regular expressions** using the same syntax Hyprland uses for its window rules (Rust `regex` crate — RE2-compatible). The pattern is matched against the full class/title string; wrap in `.*` if you want substring behaviour, or use a plain string like `Counter-Strike 2` which matches as a literal substring by default.
+
+| Flag              | Meaning                                                        |
+| ----------------- | -------------------------------------------------------------- |
+| `--class PATTERN` | Window class must match regex `PATTERN` (Hyprland rule syntax) |
+| `--title PATTERN` | Window title must match regex `PATTERN` (Hyprland rule syntax) |
 
 When the active window stops matching:
 
@@ -243,9 +247,9 @@ If Hyprland IPC is unavailable (wrong compositor or no `HYPRLAND_INSTANCE_SIGNAT
 
 ## Keyboard layouts
 
-| `--layout` | Description                                                                      |
-| ---------- | -------------------------------------------------------------------------------- |
-| `qwerty`   | Standard US QWERTY                                                               |
+| `--layout` | Description                                                                     |
+| ---------- | ------------------------------------------------------------------------------- |
+| `qwerty`   | Standard US QWERTY                                                              |
 | `qwertz`   | German QWERTZ — Y↔Z swapped, umlauts (Ö Ä Ü ß), extra ISO `<` key (`KEY_102ND`) |
 
 The layout only affects which label is shown on each key in the built-in UI. The evdev key codes in the WebSocket stream are always physical-position based (`KEY_Y` is always the physical Y position regardless of layout).
@@ -313,6 +317,7 @@ Import the module in your flake:
 ```
 
 The module:
+
 1. Generates `/nix/store/…-evglow.toml` from your options
 2. Wraps the binary so it always loads that config (`evglow --config /nix/store/…`)
 3. Adds the wrapped binary to `environment.systemPackages`

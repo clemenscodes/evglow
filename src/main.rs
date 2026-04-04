@@ -26,6 +26,8 @@ use std::{
     time::Duration,
 };
 
+use regex::Regex;
+
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -111,13 +113,14 @@ struct Args {
     layout: Option<String>,
 
     /// Only broadcast keys when the focused window class matches PATTERN
-    /// (case-insensitive substring). Combine with --title for an AND filter.
-    /// Requires Hyprland.
+    /// (regex, same syntax Hyprland uses for window rules).
+    /// Combine with --title for an AND filter. Requires Hyprland.
     #[arg(long = "class", value_name = "PATTERN")]
     class_filter: Option<String>,
 
     /// Only broadcast keys when the focused window title matches PATTERN
-    /// (case-insensitive substring). Combine with --class for an AND filter.
+    /// (regex, same syntax Hyprland uses for window rules).
+    /// Combine with --class for an AND filter.
     /// Example: --class gamescope --title "Counter-Strike 2"
     /// Requires Hyprland.
     #[arg(long = "title", value_name = "PATTERN")]
@@ -255,17 +258,11 @@ fn json_str_field(json: &str, field: &str) -> Option<String> {
 fn is_allowed(
     class: &str,
     title: &str,
-    class_filter: &Option<String>,
-    title_filter: &Option<String>,
+    class_filter: &Option<Regex>,
+    title_filter: &Option<Regex>,
 ) -> bool {
-    let class_ok = class_filter
-        .as_deref()
-        .map(|p| class.to_lowercase().contains(&p.to_lowercase()))
-        .unwrap_or(true);
-    let title_ok = title_filter
-        .as_deref()
-        .map(|p| title.to_lowercase().contains(&p.to_lowercase()))
-        .unwrap_or(true);
+    let class_ok = class_filter.as_ref().map(|r| r.is_match(class)).unwrap_or(true);
+    let title_ok = title_filter.as_ref().map(|r| r.is_match(title)).unwrap_or(true);
     class_ok && title_ok
 }
 
@@ -285,8 +282,8 @@ fn set_muted(state: &Arc<AppState>, mute: bool) {
 
 fn spawn_focus_monitor(
     state: Arc<AppState>,
-    class_filter: Option<String>,
-    title_filter: Option<String>,
+    class_filter: Option<Regex>,
+    title_filter: Option<Regex>,
 ) {
     if class_filter.is_none() && title_filter.is_none() {
         return;
@@ -431,8 +428,21 @@ async fn main() {
     let layout = args.layout.or(file.layout).unwrap_or_else(|| "qwerty".into());
     let device_paths = if args.device_path.is_empty() { file.device_paths } else { args.device_path };
     let device_names = if args.device_name.is_empty() { file.device_names } else { args.device_name };
-    let class_filter = args.class_filter.or(file.class);
-    let title_filter = args.title_filter.or(file.title);
+    let class_pat = args.class_filter.or(file.class);
+    let title_pat = args.title_filter.or(file.title);
+
+    let class_filter = class_pat.as_deref().map(|p| {
+        Regex::new(p).unwrap_or_else(|e| {
+            eprintln!("evglow: invalid --class regex \"{}\": {}", p, e);
+            std::process::exit(1);
+        })
+    });
+    let title_filter = title_pat.as_deref().map(|p| {
+        Regex::new(p).unwrap_or_else(|e| {
+            eprintln!("evglow: invalid --title regex \"{}\": {}", p, e);
+            std::process::exit(1);
+        })
+    });
 
     let devices = open_devices(&device_paths, &device_names);
     if devices.is_empty() {
