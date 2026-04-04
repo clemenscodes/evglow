@@ -16,7 +16,10 @@ let
     "device-names" = cfg.deviceNames;
   }
   // lib.optionalAttrs (cfg.class != null) { class = cfg.class; }
-  // lib.optionalAttrs (cfg.title != null) { title = cfg.title; };
+  // lib.optionalAttrs (cfg.title != null) { title = cfg.title; }
+  // lib.optionalAttrs (cfg.x != null) { x = cfg.x; }
+  // lib.optionalAttrs (cfg.y != null) { y = cfg.y; }
+  // lib.optionalAttrs (cfg.scale != null) { scale = cfg.scale; };
 
   configFile = (pkgs.formats.toml { }).generate "evglow.toml" configAttrs;
 
@@ -97,6 +100,38 @@ in
         Only show keys when the focused window title matches this regex pattern.
         Uses the same regex syntax as Hyprland window rules.
         Combine with class for an AND filter. Requires Hyprland IPC (--title).
+      '';
+    };
+
+    x = lib.mkOption {
+      type = lib.types.nullOr lib.types.float;
+      default = null;
+      example = 100.0;
+      description = ''
+        Horizontal pixel offset of the keyboard widget in the OBS browser source.
+        null means 0 (top-left). Set this together with y and scale so OBS can be
+        sized to the full scene and the widget is positioned via config.
+      '';
+    };
+
+    y = lib.mkOption {
+      type = lib.types.nullOr lib.types.float;
+      default = null;
+      example = 900.0;
+      description = ''
+        Vertical pixel offset of the keyboard widget in the OBS browser source.
+        null means 0 (top-left).
+      '';
+    };
+
+    scale = lib.mkOption {
+      type = lib.types.nullOr lib.types.float;
+      default = null;
+      example = 3.0;
+      description = ''
+        Scale factor applied to the keyboard widget in the OBS browser source.
+        null means 1.0 (no scaling). Useful when the OBS source is sized to a
+        4K scene but the widget should appear larger.
       '';
     };
 

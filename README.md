@@ -75,6 +75,9 @@ Options:
   -L, --layout <LAYOUT>     Keyboard layout for the UI: qwerty, qwertz [default: qwerty]
       --class <PATTERN>     Only show keys when the focused window class matches (Hyprland)
       --title <PATTERN>     Only show keys when the focused window title matches (Hyprland)
+      --x <PX>              Horizontal pixel offset of the keyboard widget [default: 0]
+      --y <PX>              Vertical pixel offset of the keyboard widget [default: 0]
+      --scale <FACTOR>      Scale factor for the keyboard widget [default: 1.0]
   -h, --help                Print help
 ```
 
@@ -124,6 +127,13 @@ layout = "qwertz"
 device-names = ["xremap"]
 class = "gamescope"
 title = "Counter-Strike 2"
+
+# OBS overlay positioning — set these so the OBS source can be sized to the
+# full scene (e.g. 3840×2160) and the widget is placed via config instead of
+# being dragged around in OBS.
+x = 0.0        # horizontal pixel offset from top-left
+y = 900.0      # vertical pixel offset from top-left
+scale = 3.0    # scale multiplier (e.g. 3× makes the widget visible on 4K)
 ```
 
 ```bash
@@ -134,12 +144,29 @@ evglow --config ~/.config/evglow/config.toml
 
 ## OBS setup
 
+### Set-and-forget (recommended)
+
+Size the browser source to your full scene resolution and let evglow handle positioning:
+
 1. Add a **Browser Source** in OBS.
 2. Set the URL to `http://127.0.0.1:7331`.
-3. Set width/height to roughly **800 × 220** (adjust to taste).
-4. The page background is transparent — no dark rectangle bleeds into your stream.
+3. Set width/height to your **full scene resolution** (e.g. 3840 × 2160 for 4K).
+4. Position the source at **0 / 0** — it covers the entire scene.
+5. Control where the keyboard widget appears and how large it is via the config:
 
-The overlay auto-reconnects if evglow restarts.
+```toml
+x = 0.0      # pixels from left edge
+y = 900.0    # pixels from top edge
+scale = 3.0  # scale multiplier
+```
+
+You never need to touch OBS again — adjust position and scale in the config file and restart evglow.
+
+### Manual sizing (legacy)
+
+Set width/height to roughly **800 × 220** and drag the source into position in OBS.
+
+The overlay auto-reconnects if evglow restarts. The page background is transparent — no dark rectangle bleeds into your stream.
 
 For a standalone browser preview (dark background, centered), append `?standalone`:
 
@@ -213,7 +240,7 @@ websocat ws://127.0.0.1:7331/ws
 | ------------- | ----------------------------------------------------------------- |
 | `GET /`       | Built-in virtual keyboard UI                                      |
 | `GET /ws`     | WebSocket upgrade                                                 |
-| `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI |
+| `GET /config` | `{"layout":"qwertz","x":0.0,"y":0.0,"scale":1.0}` — consumed by the built-in UI |
 
 ---
 
@@ -308,6 +335,12 @@ Import the module in your flake:
             # Privacy mode — only show keys in CS2 (requires Hyprland)
             class = "gamescope";
             title = "Counter-Strike 2";
+
+            # OBS overlay positioning — size the source to the full scene,
+            # position at 0/0, and control placement here instead.
+            x     = 0.0;
+            y     = 900.0;
+            scale = 3.0;
           };
         }
       ];

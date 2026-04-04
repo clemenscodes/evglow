@@ -21,21 +21,21 @@
        Add ?standalone to the URL for the dark-background browser view. */
     body {
       background: transparent;
-      display: inline-flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
-      padding: 8px;
+      width: 100vw;
+      height: 100vh;
+      position: relative;
       font-family: ui-monospace, "Cascadia Code", "Fira Code", monospace;
     }
 
     /* Standalone mode: centered dark page for browser use */
     body.standalone {
       background: #11111b;
-      min-width: 100vw;
-      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 6px;
+      padding: 8px;
     }
 
     body.standalone header { display: flex; }
@@ -123,7 +123,8 @@
 
   <script>
     // ── Standalone mode ────────────────────────────────────────────────────
-    if (new URLSearchParams(location.search).has('standalone')) {
+    const isStandalone = new URLSearchParams(location.search).has('standalone');
+    if (isStandalone) {
       document.body.classList.add('standalone');
     }
 
@@ -301,6 +302,20 @@
       try {
         const cfg = await fetch('/config').then(r => r.json());
         if (cfg.layout in LAYOUTS) layout = cfg.layout;
+
+        // Apply overlay positioning when not in standalone mode.
+        // x/y are pixel offsets from top-left; scale is a multiplier.
+        if (!isStandalone) {
+          const kb = document.getElementById('keyboard');
+          const x = cfg.x ?? 0;
+          const y = cfg.y ?? 0;
+          const scale = cfg.scale ?? 1;
+          kb.style.position = 'absolute';
+          kb.style.left = x + 'px';
+          kb.style.top = y + 'px';
+          kb.style.transformOrigin = 'top left';
+          kb.style.transform = `scale(${scale})`;
+        }
       } catch (_) {}
       buildKeyboard(LAYOUTS[layout]);
       connect();

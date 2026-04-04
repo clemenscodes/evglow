@@ -61,6 +61,12 @@ struct FileConfig {
     device_names: Vec<String>,
     class: Option<String>,
     title: Option<String>,
+    /// Horizontal offset of the keyboard widget in pixels (OBS overlay mode).
+    x: Option<f64>,
+    /// Vertical offset of the keyboard widget in pixels (OBS overlay mode).
+    y: Option<f64>,
+    /// Scale factor applied to the keyboard widget (OBS overlay mode).
+    scale: Option<f64>,
 }
 
 fn load_config(path: &str) -> FileConfig {
@@ -125,6 +131,18 @@ struct Args {
     /// Requires Hyprland.
     #[arg(long = "title", value_name = "PATTERN")]
     title_filter: Option<String>,
+
+    /// Horizontal pixel offset of the keyboard widget in OBS overlay mode.
+    #[arg(long, value_name = "PX")]
+    x: Option<f64>,
+
+    /// Vertical pixel offset of the keyboard widget in OBS overlay mode.
+    #[arg(long, value_name = "PX")]
+    y: Option<f64>,
+
+    /// Scale factor for the keyboard widget in OBS overlay mode [default: 1.0].
+    #[arg(long, value_name = "FACTOR")]
+    scale: Option<f64>,
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +168,9 @@ struct AppState {
     tx: broadcast::Sender<String>,
     layout: String,
     muted: AtomicBool,
+    x: f64,
+    y: f64,
+    scale: f64,
 }
 
 // ---------------------------------------------------------------------------
@@ -373,7 +394,12 @@ async fn serve_ui() -> impl IntoResponse {
 }
 
 async fn serve_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
-    Json(serde_json::json!({ "layout": state.layout }))
+    Json(serde_json::json!({
+        "layout": state.layout,
+        "x": state.x,
+        "y": state.y,
+        "scale": state.scale,
+    }))
 }
 
 async fn ws_handler(
@@ -430,6 +456,9 @@ async fn main() {
     let device_names = if args.device_name.is_empty() { file.device_names } else { args.device_name };
     let class_pat = args.class_filter.or(file.class);
     let title_pat = args.title_filter.or(file.title);
+    let x = args.x.or(file.x).unwrap_or(0.0);
+    let y = args.y.or(file.y).unwrap_or(0.0);
+    let scale = args.scale.or(file.scale).unwrap_or(1.0);
 
     let class_filter = class_pat.as_deref().map(|p| {
         Regex::new(p).unwrap_or_else(|e| {
@@ -465,6 +494,9 @@ async fn main() {
         tx,
         layout: layout.clone(),
         muted: AtomicBool::new(false),
+        x,
+        y,
+        scale,
     });
 
     spawn_focus_monitor(Arc::clone(&state), class_filter, title_filter);
