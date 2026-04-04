@@ -72,13 +72,19 @@ struct Args {
     #[arg(short = 'L', long, default_value = "qwerty")]
     layout: String,
 
-    /// Only broadcast keys when a window matching PATTERN is focused.
-    /// Matched case-insensitively against window class and title.
-    /// Repeatable: --allow cs2 --allow gamescope
-    /// When omitted, keys are always broadcast.
+    /// Only broadcast keys when the focused window class matches PATTERN
+    /// (case-insensitive substring). Combine with --title for an AND filter.
+    /// When omitted, class is not checked.
     /// Requires Hyprland (uses its IPC socket).
-    #[arg(short, long, value_name = "PATTERN")]
-    allow: Vec<String>,
+    #[arg(long = "class", value_name = "PATTERN")]
+    class_filter: Option<String>,
+
+    /// Only broadcast keys when the focused window title matches PATTERN
+    /// (case-insensitive substring). Combine with --class for an AND filter.
+    /// When omitted, title is not checked.
+    /// Example: --class gamescope --title "Counter-Strike: 2"
+    #[arg(long = "title", value_name = "PATTERN")]
+    title_filter: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -189,11 +195,21 @@ fn json_str_field(json: &str, field: &str) -> Option<String> {
     Some(json[start..end].to_string())
 }
 
-fn is_allowed(class: &str, title: &str, patterns: &[String]) -> bool {
-    patterns.iter().any(|p| {
-        let p = p.to_lowercase();
-        class.to_lowercase().contains(&p) || title.to_lowercase().contains(&p)
-    })
+fn is_allowed(
+    class: &str,
+    title: &str,
+    class_filter: &Option<String>,
+    title_filter: &Option<String>,
+) -> bool {
+    let class_ok = class_filter
+        .as_deref()
+        .map(|p| class.to_lowercase().contains(&p.to_lowercase()))
+        .unwrap_or(true);
+    let title_ok = title_filter
+        .as_deref()
+        .map(|p| title.to_lowercase().contains(&p.to_lowercase()))
+        .unwrap_or(true);
+    class_ok && title_ok
 }
 
 fn set_muted(state: &Arc<AppState>, mute: bool) {
@@ -210,14 +226,18 @@ fn set_muted(state: &Arc<AppState>, mute: bool) {
     }
 }
 
-fn spawn_focus_monitor(state: Arc<AppState>, allow: Vec<String>) {
-    if allow.is_empty() {
+fn spawn_focus_monitor(
+    state: Arc<AppState>,
+    class_filter: Option<String>,
+    title_filter: Option<String>,
+) {
+    if class_filter.is_none() && title_filter.is_none() {
         return;
     }
     thread::spawn(move || {
         // Check current window immediately on startup.
         if let Some((class, title)) = query_active_window() {
-            set_muted(&state, !is_allowed(&class, &title, &allow));
+            set_muted(&state, !is_allowed(&class, &title, &class_filter, &title_filter));
         }
 
         loop {
@@ -231,7 +251,15 @@ fn spawn_focus_monitor(state: Arc<AppState>, allow: Vec<String>) {
                     for line in BufReader::new(stream).lines().flatten() {
                         if let Some(("activewindow", data)) = line.split_once(">>") {
                             let (class, title) = data.split_once(',').unwrap_or((data, ""));
-                            set_muted(&state, !is_allowed(class.trim(), title.trim(), &allow));
+                            set_muted(
+                                &state,
+                                !is_allowed(
+                                    class.trim(),
+                                    title.trim(),
+                                    &class_filter,
+                                    &title_filter,
+                                ),
+                            );
                         }
                     }
                     eprintln!("evglow: Hyprland event socket closed, reconnecting…");
@@ -368,14 +396,22 @@ async fn main() {
 
     // Start focus monitoring before keyboard readers so privacy mode is set
     // correctly before the first event arrives.
-    spawn_focus_monitor(Arc::clone(&state), args.allow.clone());
+    spawn_focus_monitor(
+        Arc::clone(&state),
+        args.class_filter.clone(),
+        args.title_filter.clone(),
+    );
 
     for device in devices {
         spawn_keyboard_reader(device, Arc::clone(&state));
     }
 
-    if !args.allow.is_empty() {
-        eprintln!("evglow: allow filter = {:?}", args.allow);
+    if args.class_filter.is_some() || args.title_filter.is_some() {
+        eprintln!(
+            "evglow: filter  = class={:?} title={:?}",
+            args.class_filter.as_deref().unwrap_or("*"),
+            args.title_filter.as_deref().unwrap_or("*"),
+        );
     }
     eprintln!("evglow: layout  = {}", state.layout);
     eprintln!("evglow: UI      → http://127.0.0.1:{}", args.port);
