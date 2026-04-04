@@ -37,12 +37,43 @@ use axum::{
 };
 use clap::Parser;
 use evdev::{Device, EventType, KeyCode};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 const BROADCAST_CAPACITY: usize = 512;
 
 static INDEX_HTML: &str = include_str!("web/index.html");
+
+// ---------------------------------------------------------------------------
+// Config file (TOML)
+// ---------------------------------------------------------------------------
+
+/// All fields are optional; CLI args take precedence when both are provided.
+#[derive(Deserialize, Default)]
+struct FileConfig {
+    port: Option<u16>,
+    layout: Option<String>,
+    #[serde(rename = "device-paths", default)]
+    device_paths: Vec<String>,
+    #[serde(rename = "device-names", default)]
+    device_names: Vec<String>,
+    class: Option<String>,
+    title: Option<String>,
+}
+
+fn load_config(path: &str) -> FileConfig {
+    let content = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("evglow: cannot read config file {}: {}", path, e);
+            return FileConfig::default();
+        }
+    };
+    toml::from_str(&content).unwrap_or_else(|e| {
+        eprintln!("evglow: config parse error in {}: {}", path, e);
+        FileConfig::default()
+    })
+}
 
 // ---------------------------------------------------------------------------
 // CLI
@@ -54,39 +85,41 @@ static INDEX_HTML: &str = include_str!("web/index.html");
     about = "Broadcast live key-press state from the Linux kernel to the browser",
 )]
 struct Args {
-    /// Watch this exact device path (repeatable; skips auto-detection).
-    /// Use --list-devices to find the path.
+    /// Path to a TOML config file. CLI flags take precedence over file values.
     #[arg(short, long, value_name = "PATH")]
-    device: Vec<String>,
+    config: Option<String>,
+
+    /// Watch this exact /dev/input path (repeatable; skips auto-detection).
+    #[arg(long = "device-path", value_name = "PATH")]
+    device_path: Vec<String>,
 
     /// Watch all devices whose name contains NAME (case-insensitive, repeatable).
-    /// Example: --name xremap
-    #[arg(short, long, value_name = "NAME")]
-    name: Vec<String>,
+    /// Example: --device-name xremap
+    #[arg(long = "device-name", value_name = "NAME")]
+    device_name: Vec<String>,
 
     /// Print all input devices and exit.
     #[arg(short, long)]
     list_devices: bool,
 
-    /// Port to listen on.
-    #[arg(short, long, default_value = "7331")]
-    port: u16,
+    /// Port to listen on [default: 7331].
+    #[arg(short, long, value_name = "PORT")]
+    port: Option<u16>,
 
-    /// Keyboard layout to display in the UI (qwerty, qwertz).
-    #[arg(short = 'L', long, default_value = "qwerty")]
-    layout: String,
+    /// Keyboard layout to display in the UI: qwerty, qwertz [default: qwerty].
+    #[arg(short = 'L', long, value_name = "LAYOUT")]
+    layout: Option<String>,
 
     /// Only broadcast keys when the focused window class matches PATTERN
     /// (case-insensitive substring). Combine with --title for an AND filter.
-    /// When omitted, class is not checked.
-    /// Requires Hyprland (uses its IPC socket).
+    /// Requires Hyprland.
     #[arg(long = "class", value_name = "PATTERN")]
     class_filter: Option<String>,
 
     /// Only broadcast keys when the focused window title matches PATTERN
     /// (case-insensitive substring). Combine with --class for an AND filter.
-    /// When omitted, title is not checked.
-    /// Example: --class gamescope --title "Counter-Strike: 2"
+    /// Example: --class gamescope --title "Counter-Strike 2"
+    /// Requires Hyprland.
     #[arg(long = "title", value_name = "PATTERN")]
     title_filter: Option<String>,
 }
@@ -101,7 +134,7 @@ enum KeyEvent {
     Snapshot { keys: Vec<String> },
     Press { key: String },
     Release { key: String },
-    /// Sensitive window focused — clients should hide/dim key display.
+    /// Sensitive window focused — clients should clear key display.
     Privacy,
 }
 
@@ -113,7 +146,6 @@ struct AppState {
     keys: Mutex<HashSet<String>>,
     tx: broadcast::Sender<String>,
     layout: String,
-    /// True when a non-allowed window is focused and we are suppressing events.
     muted: AtomicBool,
 }
 
@@ -156,27 +188,27 @@ fn find_keyboards() -> Vec<Device> {
         .collect()
 }
 
-fn open_devices(args: &Args) -> Vec<Device> {
-    if args.device.is_empty() && args.name.is_empty() {
+fn open_devices(device_paths: &[String], device_names: &[String]) -> Vec<Device> {
+    if device_paths.is_empty() && device_names.is_empty() {
         return find_keyboards();
     }
 
     let mut devices: Vec<Device> = Vec::new();
 
-    for path in &args.device {
+    for path in device_paths {
         match Device::open(path) {
             Ok(d) => devices.push(d),
             Err(e) => eprintln!("evglow: cannot open {}: {}", path, e),
         }
     }
 
-    for pattern in &args.name {
+    for pattern in device_names {
         let needle = pattern.to_lowercase();
         let before = devices.len();
         for (path, device) in evdev::enumerate() {
             if device.name().unwrap_or("").to_lowercase().contains(&needle) {
                 eprintln!(
-                    "evglow: --name \"{}\" matched \"{}\" ({})",
+                    "evglow: --device-name \"{}\" matched \"{}\" ({})",
                     pattern,
                     device.name().unwrap_or("?"),
                     path.display()
@@ -185,7 +217,7 @@ fn open_devices(args: &Args) -> Vec<Device> {
             }
         }
         if devices.len() == before {
-            eprintln!("evglow: --name \"{}\" matched no devices", pattern);
+            eprintln!("evglow: --device-name \"{}\" matched no devices", pattern);
         }
     }
 
@@ -193,7 +225,7 @@ fn open_devices(args: &Args) -> Vec<Device> {
 }
 
 // ---------------------------------------------------------------------------
-// Hyprland focus monitor — mutes broadcasts when a non-allowed window is active
+// Hyprland focus monitor
 // ---------------------------------------------------------------------------
 
 fn hyprland_socket(file: &str) -> Option<String> {
@@ -260,11 +292,9 @@ fn spawn_focus_monitor(
         return;
     }
     thread::spawn(move || {
-        // Check current window immediately on startup.
         if let Some((class, title)) = query_active_window() {
             set_muted(&state, !is_allowed(&class, &title, &class_filter, &title_filter));
         }
-
         loop {
             let Some(path) = hyprland_socket(".socket2.sock") else {
                 eprintln!("evglow: Hyprland IPC not available — app filtering disabled");
@@ -297,7 +327,7 @@ fn spawn_focus_monitor(
 }
 
 // ---------------------------------------------------------------------------
-// Per-device blocking reader (runs in its own OS thread)
+// Per-device blocking reader
 // ---------------------------------------------------------------------------
 
 fn spawn_keyboard_reader(mut device: Device, state: Arc<AppState>) {
@@ -320,7 +350,6 @@ fn spawn_keyboard_reader(mut device: Device, state: Arc<AppState>) {
                 if value != 0 && value != 1 {
                     continue;
                 }
-                // Silently drop events while in privacy mode.
                 if state.muted.load(Ordering::SeqCst) {
                     continue;
                 }
@@ -358,7 +387,6 @@ async fn ws_handler(
 }
 
 async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
-    // New clients start in whatever the current mode is.
     let initial = if state.muted.load(Ordering::SeqCst) {
         serde_json::to_string(&KeyEvent::Privacy).unwrap()
     } else {
@@ -396,7 +424,17 @@ async fn main() {
         return;
     }
 
-    let devices = open_devices(&args);
+    // Load config file, then merge — CLI flags take precedence.
+    let file = args.config.as_deref().map(load_config).unwrap_or_default();
+
+    let port = args.port.or(file.port).unwrap_or(7331);
+    let layout = args.layout.or(file.layout).unwrap_or_else(|| "qwerty".into());
+    let device_paths = if args.device_path.is_empty() { file.device_paths } else { args.device_path };
+    let device_names = if args.device_name.is_empty() { file.device_names } else { args.device_name };
+    let class_filter = args.class_filter.or(file.class);
+    let title_filter = args.title_filter.or(file.title);
+
+    let devices = open_devices(&device_paths, &device_names);
     if devices.is_empty() {
         eprintln!(
             "evglow: no input devices found.\n\
@@ -404,7 +442,7 @@ async fn main() {
              Tip — if you use xremap, run:\n\
              \n\
              evglow --list-devices\n\
-             evglow --device /dev/input/eventN\n\
+             evglow --device-name xremap\n\
              \n\
              You may also need: sudo usermod -aG input $USER  (log out and back in)"
         );
@@ -415,32 +453,19 @@ async fn main() {
     let state = Arc::new(AppState {
         keys: Mutex::new(HashSet::new()),
         tx,
-        layout: args.layout.clone(),
+        layout: layout.clone(),
         muted: AtomicBool::new(false),
     });
 
-    // Start focus monitoring before keyboard readers so privacy mode is set
-    // correctly before the first event arrives.
-    spawn_focus_monitor(
-        Arc::clone(&state),
-        args.class_filter.clone(),
-        args.title_filter.clone(),
-    );
+    spawn_focus_monitor(Arc::clone(&state), class_filter, title_filter);
 
     for device in devices {
         spawn_keyboard_reader(device, Arc::clone(&state));
     }
 
-    if args.class_filter.is_some() || args.title_filter.is_some() {
-        eprintln!(
-            "evglow: filter  = class={:?} title={:?}",
-            args.class_filter.as_deref().unwrap_or("*"),
-            args.title_filter.as_deref().unwrap_or("*"),
-        );
-    }
-    eprintln!("evglow: layout  = {}", state.layout);
-    eprintln!("evglow: UI      → http://127.0.0.1:{}", args.port);
-    eprintln!("evglow: WS      → ws://127.0.0.1:{}/ws", args.port);
+    eprintln!("evglow: layout  = {}", layout);
+    eprintln!("evglow: UI      → http://127.0.0.1:{}", port);
+    eprintln!("evglow: WS      → ws://127.0.0.1:{}/ws", port);
 
     let app = Router::new()
         .route("/", get(serve_ui))
@@ -448,7 +473,8 @@ async fn main() {
         .route("/ws", get(ws_handler))
         .with_state(Arc::clone(&state));
 
-    let addr = format!("0.0.0.0:{}", args.port);
-    let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port))
+        .await
+        .unwrap();
     axum::serve(listener, app).await.unwrap();
 }

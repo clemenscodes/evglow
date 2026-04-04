@@ -40,35 +40,20 @@
 
     craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
 
-    src = lib.fileset.toSource {
-      root = ./.;
-      fileset = lib.fileset.unions [
-        (craneLib.fileset.commonCargoSources ./.)
-        (lib.fileset.fileFilter (file: file.hasExt "html") ./.)
-      ];
-    };
+    evglow = pkgs.callPackage ./nix/package.nix {inherit craneLib;};
 
-    inherit (craneLib.crateNameFromCargoToml {inherit src;}) pname version;
-
-    args = {
-      inherit pname version src cargoArtifacts;
-      strictDeps = true;
-      doCheck = false;
-      buildInputs = with pkgs; [
-        udev
-      ];
-      nativeBuildInputs = with pkgs; [pkg-config];
-    };
-
-    cargoArtifacts = craneLib.buildDepsOnly args;
-
-    evglow = craneLib.buildPackage (args
-      // {
-        CARGO_BUILD_RUSTFLAGS = "-C strip=symbols";
-      });
+    # Reuse the dep artifacts from the package build for checks so they
+    # don't get rebuilt a second time.
+    inherit (evglow.passthru) src commonArgs cargoArtifacts;
   in
     flake-parts.lib.mkFlake {inherit inputs;} {
       systems = [system];
+
+      flake = {
+        nixosModules.evglow = import ./nix/module.nix self;
+        nixosModules.default = import ./nix/module.nix self;
+      };
+
       perSystem = {
         config,
         system,
@@ -79,7 +64,7 @@
         checks = {
           fmt = craneLib.cargoFmt {inherit src;};
 
-          clippy = craneLib.cargoClippy (args
+          clippy = craneLib.cargoClippy (commonArgs
             // {
               inherit cargoArtifacts;
               cargoClippyExtraArgs = "--all-targets -- --deny warnings";

@@ -19,11 +19,12 @@ Physical keyboard
 ## Features
 
 - **Kernel-level input** — reads `/dev/input/event*` directly via evdev; no X11 or Wayland dependency for key capture
-- **xremap / key-remapper aware** — point it at the virtual device your remapper produces with `--device`
+- **xremap / key-remapper aware** — find the virtual device by name with `--device-name xremap`
+- **Config file** — TOML config file support; CLI flags override file values
 - **WebSocket protocol** — simple JSON stream; write your own overlay in any language
 - **Built-in QWERTY and QWERTZ layouts** — served as a transparent browser overlay, ready for OBS
 - **Privacy mode** *(requires Hyprland)* — uses Hyprland IPC to suppress keypresses when a non-allowed window is focused, preventing accidental exposure of passwords or private messages in your stream
-- **Nix flake** — `nix run`, `nix build`, devShell with `rust-analyzer`, `cargo-watch`, `evtest`, `websocat`
+- **NixOS module** — proper `nixosModules.evglow` output; generates a config file and wraps the binary so `exec-once = evglow` works in Hyprland out of the box
 
 ---
 
@@ -66,13 +67,15 @@ sudo usermod -aG input $USER
 evglow [OPTIONS]
 
 Options:
-  -d, --device <PATH>    Watch this input device (repeatable; skips auto-detection)
-  -l, --list-devices     Print all input devices and exit
-  -p, --port <PORT>      Port to listen on [default: 7331]
-  -L, --layout <LAYOUT>  Keyboard layout for the UI: qwerty, qwertz [default: qwerty]
-      --class <PATTERN>  Only show keys when the focused window class matches
-      --title <PATTERN>  Only show keys when the focused window title matches
-  -h, --help             Print help
+  -c, --config <PATH>       Path to a TOML config file. CLI flags take precedence.
+      --device-path <PATH>  Watch this exact /dev/input path (repeatable)
+      --device-name <NAME>  Watch devices whose name contains NAME (repeatable, case-insensitive)
+  -l, --list-devices        Print all input devices and exit
+  -p, --port <PORT>         Port to listen on [default: 7331]
+  -L, --layout <LAYOUT>     Keyboard layout for the UI: qwerty, qwertz [default: qwerty]
+      --class <PATTERN>     Only show keys when the focused window class matches (Hyprland)
+      --title <PATTERN>     Only show keys when the focused window title matches (Hyprland)
+  -h, --help                Print help
 ```
 
 ### Typical invocations
@@ -85,27 +88,47 @@ evglow --layout qwertz
 
 **With xremap or another key remapper:**
 
-xremap grabs the physical keyboard exclusively, so point evglow at its virtual output device instead:
+xremap grabs the physical keyboard exclusively, so point evglow at its virtual output device by name:
 
 ```bash
-# find the right device
-evglow --list-devices
+evglow --device-name xremap --layout qwertz
+```
 
-# then pass it explicitly
-evglow --device /dev/input/event28 --layout qwertz
+Or find and use the explicit path:
+
+```bash
+evglow --list-devices
+evglow --device-path /dev/input/event28 --layout qwertz
 ```
 
 **Game-only mode (Hyprland) — CS2 via Gamescope:**
 
 ```bash
 evglow \
-  --device /dev/input/event28 \
+  --device-name xremap \
   --layout qwertz \
   --class gamescope \
-  --title "Counter-Strike: 2"
+  --title "Counter-Strike 2"
 ```
 
-Key events are suppressed whenever a window that does not match both filters is focused. The overlay dims and shows **🔒 PROTECTED** instead of your keystrokes.
+Key events are suppressed whenever a window that does not match both filters is focused. The keyboard stays visible but no keys glow.
+
+### Config file
+
+All flags can be set in a TOML file. CLI flags always win over file values.
+
+```toml
+# ~/.config/evglow/config.toml
+port = 7331
+layout = "qwertz"
+device-names = ["xremap"]
+class = "gamescope"
+title = "Counter-Strike 2"
+```
+
+```bash
+evglow --config ~/.config/evglow/config.toml
+```
 
 ---
 
@@ -186,11 +209,11 @@ websocat ws://127.0.0.1:7331/ws
 
 ## HTTP endpoints
 
-| Endpoint      | Description                                                       |
-| ------------- | ----------------------------------------------------------------- |
-| `GET /`       | Built-in virtual keyboard UI                                      |
-| `GET /ws`     | WebSocket upgrade                                                 |
-| `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI |
+| Endpoint      | Description                                                        |
+| ------------- | ------------------------------------------------------------------ |
+| `GET /`       | Built-in virtual keyboard UI                                       |
+| `GET /ws`     | WebSocket upgrade                                                  |
+| `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI  |
 
 ---
 
@@ -220,9 +243,9 @@ If Hyprland IPC is unavailable (wrong compositor or no `HYPRLAND_INSTANCE_SIGNAT
 
 ## Keyboard layouts
 
-| `--layout` | Description                                                                     |
-| ---------- | ------------------------------------------------------------------------------- |
-| `qwerty`   | Standard US QWERTY                                                              |
+| `--layout` | Description                                                                      |
+| ---------- | -------------------------------------------------------------------------------- |
+| `qwerty`   | Standard US QWERTY                                                               |
 | `qwertz`   | German QWERTZ — Y↔Z swapped, umlauts (Ö Ä Ü ß), extra ISO `<` key (`KEY_102ND`) |
 
 The layout only affects which label is shown on each key in the built-in UI. The evdev key codes in the WebSocket stream are always physical-position based (`KEY_Y` is always the physical Y position regardless of layout).
@@ -250,38 +273,58 @@ main.rs
 
 Each WebSocket client subscribes to the `broadcast` channel. The evdev threads push serialised JSON into the channel; axum tasks forward it to connected clients. No polling, no timers.
 
+```
+nix/
+├── package.nix   callPackage-able derivation (crane build)
+└── module.nix    NixOS module — generates config file, wraps binary
+```
+
 ---
 
-## Adding to a CymenixOS / NixOS flake
+## NixOS / CymenixOS integration
+
+Import the module in your flake:
 
 ```nix
 {
   inputs.evglow.url = "github:clemenscodes/evglow";
 
-  outputs = { evglow, ... }: {
-    # make the package available
-    environment.systemPackages = [
-      evglow.packages.x86_64-linux.default
-    ];
+  outputs = { self, evglow, nixpkgs, ... }: {
+    nixosConfigurations.your-host = nixpkgs.lib.nixosSystem {
+      modules = [
+        evglow.nixosModules.evglow
+        {
+          services.evglow = {
+            enable = true;
+            user   = "clemens";
+            layout = "qwertz";
 
-    # or run it as a systemd user service
-    systemd.user.services.evglow = {
-      description = "evglow keyboard visualizer";
-      wantedBy = [ "graphical-session.target" ];
-      serviceConfig = {
-        ExecStart = ''
-          ${evglow.packages.x86_64-linux.default}/bin/evglow \
-            --device /dev/input/event28 \
-            --layout qwertz \
-            --class gamescope \
-            --title "Counter-Strike: 2"
-        '';
-        Restart = "on-failure";
-      };
+            deviceNames = [ "xremap" ];
+
+            # Privacy mode — only show keys in CS2 (requires Hyprland)
+            class = "gamescope";
+            title = "Counter-Strike 2";
+          };
+        }
+      ];
     };
   };
 }
 ```
+
+The module:
+1. Generates `/nix/store/…-evglow.toml` from your options
+2. Wraps the binary so it always loads that config (`evglow --config /nix/store/…`)
+3. Adds the wrapped binary to `environment.systemPackages`
+4. Adds `user` to the `input` group
+
+Then in `hyprland.conf` — no systemd required:
+
+```
+exec-once = evglow
+```
+
+Because the binary is pre-configured by the module, no extra flags are needed. Any CLI flag you pass still overrides the baked-in config.
 
 ---
 
