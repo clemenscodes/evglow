@@ -18,7 +18,6 @@ use std::{
     collections::HashSet,
     io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
-    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -55,10 +54,15 @@ static INDEX_HTML: &str = include_str!("web/index.html");
     about = "Broadcast live key-press state from the Linux kernel to the browser",
 )]
 struct Args {
-    /// Explicitly watch this input device (repeatable; skips auto-detection).
-    /// Use --list-devices to find xremap or other virtual keyboard paths.
+    /// Watch this exact device path (repeatable; skips auto-detection).
+    /// Use --list-devices to find the path.
     #[arg(short, long, value_name = "PATH")]
-    device: Vec<PathBuf>,
+    device: Vec<String>,
+
+    /// Watch all devices whose name contains NAME (case-insensitive, repeatable).
+    /// Example: --name xremap
+    #[arg(short, long, value_name = "NAME")]
+    name: Vec<String>,
 
     /// Print all input devices and exit.
     #[arg(short, long)]
@@ -153,18 +157,39 @@ fn find_keyboards() -> Vec<Device> {
 }
 
 fn open_devices(args: &Args) -> Vec<Device> {
-    if !args.device.is_empty() {
-        args.device
-            .iter()
-            .filter_map(|path| {
-                Device::open(path)
-                    .map_err(|e| eprintln!("evglow: cannot open {}: {}", path.display(), e))
-                    .ok()
-            })
-            .collect()
-    } else {
-        find_keyboards()
+    if args.device.is_empty() && args.name.is_empty() {
+        return find_keyboards();
     }
+
+    let mut devices: Vec<Device> = Vec::new();
+
+    for path in &args.device {
+        match Device::open(path) {
+            Ok(d) => devices.push(d),
+            Err(e) => eprintln!("evglow: cannot open {}: {}", path, e),
+        }
+    }
+
+    for pattern in &args.name {
+        let needle = pattern.to_lowercase();
+        let before = devices.len();
+        for (path, device) in evdev::enumerate() {
+            if device.name().unwrap_or("").to_lowercase().contains(&needle) {
+                eprintln!(
+                    "evglow: --name \"{}\" matched \"{}\" ({})",
+                    pattern,
+                    device.name().unwrap_or("?"),
+                    path.display()
+                );
+                devices.push(device);
+            }
+        }
+        if devices.len() == before {
+            eprintln!("evglow: --name \"{}\" matched no devices", pattern);
+        }
+    }
+
+    devices
 }
 
 // ---------------------------------------------------------------------------
