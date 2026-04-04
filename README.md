@@ -1,6 +1,8 @@
 # evglow
 
-A Linux-native keyboard visualizer that reads key events directly from the kernel via **evdev** — no X11, no Wayland, no window manager required. Pressed keys are broadcast in real time over a WebSocket so any frontend can consume them. A built-in virtual keyboard UI works as an OBS browser source overlay out of the box.
+A Linux-native keyboard visualizer that reads key events directly from the kernel via **evdev**. Pressed keys are broadcast in real time over a WebSocket so any frontend can consume them. A built-in virtual keyboard UI works as an OBS browser source overlay out of the box.
+
+Key event reading itself requires no window manager — evdev works at the kernel level. However, the **privacy feature** (suppressing keypresses when a non-game window is focused) requires **Hyprland**, as it relies on Hyprland's IPC socket to track the active window. Without Hyprland, privacy mode is unavailable and all keypresses are always broadcast.
 
 ```
 Physical keyboard
@@ -16,11 +18,11 @@ Physical keyboard
 
 ## Features
 
-- **Kernel-level input** — reads `/dev/input/event*` directly; works under any desktop environment or none at all
+- **Kernel-level input** — reads `/dev/input/event*` directly via evdev; no X11 or Wayland dependency for key capture
 - **xremap / key-remapper aware** — point it at the virtual device your remapper produces with `--device`
 - **WebSocket protocol** — simple JSON stream; write your own overlay in any language
 - **Built-in QWERTY and QWERTZ layouts** — served as a transparent browser overlay, ready for OBS
-- **Privacy mode** — integrates with Hyprland IPC to suppress key display when a non-game window is focused; the overlay dims and shows a lock badge instead of your keystrokes
+- **Privacy mode** *(requires Hyprland)* — uses Hyprland IPC to suppress keypresses when a non-allowed window is focused, preventing accidental exposure of passwords or private messages in your stream
 - **Nix flake** — `nix run`, `nix build`, devShell with `rust-analyzer`, `cargo-watch`, `evtest`, `websocat`
 
 ---
@@ -76,6 +78,7 @@ Options:
 ### Typical invocations
 
 **Plain — show all keystrokes, auto-detect keyboard:**
+
 ```bash
 evglow --layout qwertz
 ```
@@ -93,6 +96,7 @@ evglow --device /dev/input/event28 --layout qwertz
 ```
 
 **Game-only mode (Hyprland) — CS2 via Gamescope:**
+
 ```bash
 evglow \
   --device /dev/input/event28 \
@@ -130,12 +134,12 @@ The built-in UI (`src/web/index.html`) is a complete reference implementation of
 
 ### Messages sent by the server
 
-| `type` | Fields | Description |
-|---|---|---|
+| `type`     | Fields           | Description                                                                            |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------- |
 | `snapshot` | `keys: string[]` | Full list of currently held keys. Sent on connect and when resuming from privacy mode. |
-| `press` | `key: string` | A key was pressed. |
-| `release` | `key: string` | A key was released. |
-| `privacy` | — | A non-allowed window is focused; all held keys have been cleared server-side. |
+| `press`    | `key: string`    | A key was pressed.                                                                     |
+| `release`  | `key: string`    | A key was released.                                                                    |
+| `privacy`  | —                | A non-allowed window is focused; all held keys have been cleared server-side.          |
 
 Key names match the Linux evdev `KeyCode` debug representation: `KEY_A`, `KEY_LEFTSHIFT`, `KEY_SPACE`, `KEY_102ND`, etc.
 
@@ -153,22 +157,22 @@ Key names match the Linux evdev `KeyCode` debug representation: `KEY_A`, `KEY_LE
 ### Minimal JS client
 
 ```js
-const ws = new WebSocket('ws://localhost:7331/ws');
+const ws = new WebSocket("ws://localhost:7331/ws");
 const held = new Set();
 
 ws.onmessage = ({ data }) => {
   const msg = JSON.parse(data);
-  if (msg.type === 'snapshot') {
+  if (msg.type === "snapshot") {
     held.clear();
-    msg.keys.forEach(k => held.add(k));
-  } else if (msg.type === 'press') {
+    msg.keys.forEach((k) => held.add(k));
+  } else if (msg.type === "press") {
     held.add(msg.key);
-  } else if (msg.type === 'release') {
+  } else if (msg.type === "release") {
     held.delete(msg.key);
-  } else if (msg.type === 'privacy') {
+  } else if (msg.type === "privacy") {
     held.clear();
   }
-  console.log('held:', [...held]);
+  console.log("held:", [...held]);
 };
 ```
 
@@ -182,10 +186,10 @@ websocat ws://127.0.0.1:7331/ws
 
 ## HTTP endpoints
 
-| Endpoint | Description |
-|---|---|
-| `GET /` | Built-in virtual keyboard UI |
-| `GET /ws` | WebSocket upgrade |
+| Endpoint      | Description                                                       |
+| ------------- | ----------------------------------------------------------------- |
+| `GET /`       | Built-in virtual keyboard UI                                      |
+| `GET /ws`     | WebSocket upgrade                                                 |
 | `GET /config` | `{"layout":"qwertz"}` — layout config consumed by the built-in UI |
 
 ---
@@ -194,17 +198,19 @@ websocat ws://127.0.0.1:7331/ws
 
 When `--class` and/or `--title` are given, evglow connects to the Hyprland IPC socket and monitors focus changes. The filter is an **AND**: both conditions must match for the window to be considered allowed.
 
-| Flag | Meaning |
-|---|---|
+| Flag              | Meaning                                                |
+| ----------------- | ------------------------------------------------------ |
 | `--class PATTERN` | Window class must contain `PATTERN` (case-insensitive) |
 | `--title PATTERN` | Window title must contain `PATTERN` (case-insensitive) |
 
 When the active window stops matching:
+
 - All currently held key state is cleared server-side
 - A `{"type":"privacy"}` message is broadcast to all clients
 - Key events are dropped silently until the allowed window regains focus
 
 When focus returns:
+
 - A `{"type":"snapshot","keys":[]}` is broadcast
 - Key events resume normally
 
@@ -214,10 +220,10 @@ If Hyprland IPC is unavailable (wrong compositor or no `HYPRLAND_INSTANCE_SIGNAT
 
 ## Keyboard layouts
 
-| `--layout` | Description |
-|---|---|
-| `qwerty` | Standard US QWERTY |
-| `qwertz` | German QWERTZ — Y↔Z swapped, umlauts (Ö Ä Ü ß), extra ISO `<` key (`KEY_102ND`) |
+| `--layout` | Description                                                                     |
+| ---------- | ------------------------------------------------------------------------------- |
+| `qwerty`   | Standard US QWERTY                                                              |
+| `qwertz`   | German QWERTZ — Y↔Z swapped, umlauts (Ö Ä Ü ß), extra ISO `<` key (`KEY_102ND`) |
 
 The layout only affects which label is shown on each key in the built-in UI. The evdev key codes in the WebSocket stream are always physical-position based (`KEY_Y` is always the physical Y position regardless of layout).
 
