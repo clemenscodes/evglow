@@ -50,8 +50,10 @@
       systems = [ system ];
 
       flake = {
-        nixosModules.evglow = import ./nix/module.nix self;
-        nixosModules.default = import ./nix/module.nix self;
+        nixosModules = rec {
+          evglow = import ./nix/module.nix self;
+          default = evglow;
+        };
       };
 
       perSystem =
