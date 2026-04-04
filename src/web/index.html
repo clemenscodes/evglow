@@ -11,7 +11,6 @@
       --key-text:      #cdd6f4;
       --glow-color:    #89b4fa;
       --glow-text:     #1e1e2e;
-      --privacy-color: #f38ba8;
       --status-ok:     #a6e3a1;
       --status-muted:  #45475a;
     }
@@ -62,30 +61,6 @@
       transition: opacity 300ms;
     }
 
-    /* Privacy mode: dim everything and show an overlay message */
-    .keyboard.privacy {
-      opacity: 0.45;
-      pointer-events: none;
-    }
-
-    .privacy-banner {
-      display: none;
-      position: absolute;
-      inset: 0;
-      align-items: center;
-      justify-content: center;
-      gap: 0.4em;
-      color: var(--privacy-color);
-      font-size: 0.8rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      border-radius: 10px;
-      z-index: 10;
-    }
-
-    .keyboard.privacy + .privacy-banner {
-      display: flex;
-    }
 
     .row {
       display: flex;
@@ -144,7 +119,6 @@
 <body>
   <header>evglow</header>
   <div class="keyboard" id="keyboard"></div>
-  <div class="privacy-banner" id="privacy-banner">🔒 PROTECTED</div>
   <footer id="status">connecting…</footer>
 
   <script>
@@ -282,23 +256,6 @@
       for (const el of Object.values(keyEls)) el.classList.remove('active');
     }
 
-    // ── Privacy mode ───────────────────────────────────────────────────────
-    const kb = document.getElementById('keyboard');
-    const statusEl = document.getElementById('status');
-
-    function enterPrivacy() {
-      clearAll();
-      kb.classList.add('privacy');
-      statusEl.textContent = 'protected';
-      statusEl.className = 'privacy';
-    }
-
-    function exitPrivacy() {
-      kb.classList.remove('privacy');
-      statusEl.textContent = 'connected';
-      statusEl.className = 'ok';
-    }
-
     // ── WebSocket ──────────────────────────────────────────────────────────
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -322,17 +279,13 @@
         const msg = JSON.parse(data);
         switch (msg.type) {
           case 'privacy':
-            enterPrivacy();
+            clearAll();
             break;
           case 'snapshot':
-            exitPrivacy();
             clearAll();
             for (const key of msg.keys) setActive(key, true);
-            statusEl.textContent = 'connected';
-            statusEl.className = 'ok';
             break;
           case 'press':
-            exitPrivacy();
             setActive(msg.key, true);
             break;
           case 'release':
