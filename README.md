@@ -126,6 +126,8 @@ http://127.0.0.1:7331/?standalone
 
 Connect to `ws://localhost:7331/ws`. All messages are JSON.
 
+The built-in UI (`src/web/index.html`) is a complete reference implementation of this protocol — copy it as a starting point for custom frontends. The only evglow-specific thing it does beyond the protocol is fetching `GET /config` to read the configured layout; a custom frontend that defines its own layout can skip that entirely.
+
 ### Messages sent by the server
 
 | `type` | Fields | Description |
@@ -133,7 +135,7 @@ Connect to `ws://localhost:7331/ws`. All messages are JSON.
 | `snapshot` | `keys: string[]` | Full list of currently held keys. Sent on connect and when resuming from privacy mode. |
 | `press` | `key: string` | A key was pressed. |
 | `release` | `key: string` | A key was released. |
-| `privacy` | — | A non-allowed window is focused. Stop displaying keys. |
+| `privacy` | — | A non-allowed window is focused; all held keys have been cleared server-side. |
 
 Key names match the Linux evdev `KeyCode` debug representation: `KEY_A`, `KEY_LEFTSHIFT`, `KEY_SPACE`, `KEY_102ND`, etc.
 
