@@ -8,11 +8,13 @@
 ///   on press   : {"type":"press",   "key":"KEY_A"}
 ///   on release : {"type":"release", "key":"KEY_A"}
 ///
-/// HTTP GET /   → built-in virtual keyboard UI (good as OBS browser source)
-/// HTTP GET /ws → WebSocket upgrade endpoint
+/// HTTP GET /       → built-in virtual keyboard UI (good as OBS browser source)
+/// HTTP GET /ws     → WebSocket upgrade endpoint
+/// HTTP GET /config → {"layout":"qwertz"} — consumed by the built-in UI
 
 use std::{
     collections::HashSet,
+    path::PathBuf,
     sync::{Arc, Mutex},
     thread,
 };
@@ -24,16 +26,47 @@ use axum::{
     },
     response::{Html, IntoResponse},
     routing::get,
-    Router,
+    Json, Router,
 };
+use clap::Parser;
 use evdev::{Device, EventType, KeyCode};
 use serde::Serialize;
 use tokio::sync::broadcast;
 
-const PORT: u16 = 7331;
 const BROADCAST_CAPACITY: usize = 512;
 
 static INDEX_HTML: &str = include_str!("web/index.html");
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+#[derive(Parser)]
+#[command(
+    name = "evglow",
+    about = "Broadcast live key-press state from the Linux kernel to the browser",
+    long_about = None,
+)]
+struct Args {
+    /// Explicitly watch this input device (can be repeated).
+    /// When provided, auto-detection is skipped entirely.
+    /// Use --list-devices to find the path for tools like xremap.
+    #[arg(short, long, value_name = "PATH")]
+    device: Vec<PathBuf>,
+
+    /// Print all input devices (path, name, physical path) and exit.
+    #[arg(short, long)]
+    list_devices: bool,
+
+    /// Port to listen on.
+    #[arg(short, long, default_value = "7331")]
+    port: u16,
+
+    /// Keyboard layout to display in the UI.
+    /// Options: qwerty, qwertz
+    #[arg(short = 'L', long, default_value = "qwerty")]
+    layout: String,
+}
 
 // ---------------------------------------------------------------------------
 // Protocol types
@@ -52,20 +85,45 @@ enum KeyEvent {
 // ---------------------------------------------------------------------------
 
 struct AppState {
-    /// Currently held keys.
     keys: Mutex<HashSet<String>>,
-    /// Channel for pushing serialised JSON events to all WebSocket clients.
     tx: broadcast::Sender<String>,
+    layout: String,
 }
 
 // ---------------------------------------------------------------------------
-// evdev keyboard discovery (mirrors cs2-strafe: exclude virtual devices)
+// Device discovery / listing
 // ---------------------------------------------------------------------------
 
+fn list_all_devices() {
+    println!(
+        "{:<28} {:<40} {}",
+        "PATH", "NAME", "PHYSICAL PATH"
+    );
+    println!("{}", "-".repeat(85));
+    for (path, device) in evdev::enumerate() {
+        let name = device.name().unwrap_or("<unknown>");
+        let phys = device.physical_path().unwrap_or("(none)");
+        let is_keyboard = device
+            .supported_keys()
+            .map(|k| k.contains(KeyCode::KEY_A) && k.contains(KeyCode::KEY_SPACE))
+            .unwrap_or(false);
+        let hint = if is_keyboard { "  ← keyboard" } else { "" };
+        println!(
+            "{:<28} {:<40} {}{}",
+            path.display(),
+            name,
+            phys,
+            hint
+        );
+    }
+}
+
+/// Auto-detect physical keyboards, excluding virtual/uinput devices.
+/// When xremap (or similar) is running it grabs the physical keyboard via
+/// EVIOCGRAB and creates its own virtual device — use --device to watch that.
 fn find_keyboards() -> Vec<Device> {
     evdev::enumerate()
         .filter_map(|(_, device)| {
-            // Exclude virtual / uinput devices to prevent feedback loops.
             match device.physical_path() {
                 None | Some("") => return None,
                 Some(p) if p.contains("uinput") => return None,
@@ -83,14 +141,29 @@ fn find_keyboards() -> Vec<Device> {
         .collect()
 }
 
+fn open_devices(args: &Args) -> Vec<Device> {
+    if !args.device.is_empty() {
+        args.device
+            .iter()
+            .filter_map(|path| {
+                Device::open(path)
+                    .map_err(|e| eprintln!("evglow: cannot open {}: {}", path.display(), e))
+                    .ok()
+            })
+            .collect()
+    } else {
+        find_keyboards()
+    }
+}
+
 // ---------------------------------------------------------------------------
-// Per-keyboard blocking reader (runs in its own OS thread)
+// Per-device blocking reader (runs in its own OS thread)
 // ---------------------------------------------------------------------------
 
 fn spawn_keyboard_reader(mut device: Device, state: Arc<AppState>) {
     let name = device.name().unwrap_or("<unknown>").to_owned();
     thread::spawn(move || {
-        eprintln!("evglow: watching keyboard \"{}\"", name);
+        eprintln!("evglow: watching \"{}\"", name);
         loop {
             let events = match device.fetch_events() {
                 Ok(e) => e,
@@ -116,7 +189,6 @@ fn spawn_keyboard_reader(mut device: Device, state: Arc<AppState>) {
                     state.keys.lock().unwrap().remove(&key);
                     KeyEvent::Release { key }
                 };
-                // Ignore send errors — no subscribers is fine.
                 let _ = state.tx.send(serde_json::to_string(&event).unwrap());
             }
         }
@@ -131,6 +203,10 @@ async fn serve_ui() -> impl IntoResponse {
     Html(INDEX_HTML)
 }
 
+async fn serve_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    Json(serde_json::json!({ "layout": state.layout }))
+}
+
 async fn ws_handler(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
@@ -139,14 +215,12 @@ async fn ws_handler(
 }
 
 async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
-    // 1. Send a full snapshot so the client starts in sync.
     let current: Vec<String> = state.keys.lock().unwrap().iter().cloned().collect();
     let snapshot = serde_json::to_string(&KeyEvent::Snapshot { keys: current }).unwrap();
     if socket.send(Message::Text(snapshot)).await.is_err() {
         return;
     }
 
-    // 2. Stream subsequent events.
     let mut rx = state.tx.subscribe();
     loop {
         match rx.recv().await {
@@ -156,7 +230,6 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
                 }
             }
             Err(broadcast::error::RecvError::Closed) => break,
-            // Lagged = we dropped some events; client will resync on next connect.
             Err(broadcast::error::RecvError::Lagged(_)) => continue,
         }
     }
@@ -168,34 +241,53 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
 
 #[tokio::main]
 async fn main() {
-    let keyboards = find_keyboards();
-    if keyboards.is_empty() {
+    let args = Args::parse();
+
+    if args.list_devices {
+        list_all_devices();
+        return;
+    }
+
+    let devices = open_devices(&args);
+    if devices.is_empty() {
         eprintln!(
-            "evglow: no keyboards found.\n\
-             Try: sudo evglow\n\
-             Or:  sudo usermod -aG input $USER  (then log out and back in)"
+            "evglow: no input devices found.\n\
+             \n\
+             Tip — if you use xremap or another key remapper, run:\n\
+             \n\
+             evglow --list-devices\n\
+             \n\
+             Then pass the virtual device explicitly:\n\
+             \n\
+             evglow --device /dev/input/eventN\n\
+             \n\
+             You may also need: sudo usermod -aG input $USER  (log out and back in)"
         );
         std::process::exit(1);
     }
 
+    let layout = args.layout.clone();
     let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
     let state = Arc::new(AppState {
         keys: Mutex::new(HashSet::new()),
         tx,
+        layout,
     });
 
-    for keyboard in keyboards {
-        spawn_keyboard_reader(keyboard, Arc::clone(&state));
+    for device in devices {
+        spawn_keyboard_reader(device, Arc::clone(&state));
     }
 
     let app = Router::new()
         .route("/", get(serve_ui))
+        .route("/config", get(serve_config))
         .route("/ws", get(ws_handler))
         .with_state(Arc::clone(&state));
 
-    let addr = format!("0.0.0.0:{PORT}");
-    eprintln!("evglow: UI  → http://127.0.0.1:{PORT}");
-    eprintln!("evglow: WS  → ws://127.0.0.1:{PORT}/ws");
+    let addr = format!("0.0.0.0:{}", args.port);
+    eprintln!("evglow: layout  = {}", state.layout);
+    eprintln!("evglow: UI  → http://127.0.0.1:{}", args.port);
+    eprintln!("evglow: WS  → ws://127.0.0.1:{}/ws", args.port);
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
