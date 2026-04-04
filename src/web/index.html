@@ -6,45 +6,85 @@
   <title>evglow</title>
   <style>
     :root {
-      --bg:           #11111b;
-      --key-bg:       #1e1e2e;
-      --key-border:   #313244;
-      --key-text:     #cdd6f4;
-      --glow-color:   #89b4fa;
-      --glow-text:    #1e1e2e;
-      --status-ok:    #a6e3a1;
-      --status-muted: #45475a;
+      --key-bg:        #1e1e2e;
+      --key-border:    #313244;
+      --key-text:      #cdd6f4;
+      --glow-color:    #89b4fa;
+      --glow-text:     #1e1e2e;
+      --privacy-color: #f38ba8;
+      --status-ok:     #a6e3a1;
+      --status-muted:  #45475a;
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+    /* Transparent by default — works as OBS browser source overlay.
+       Add ?standalone to the URL for the dark-background browser view. */
     body {
-      background: var(--bg);
-      display: flex;
+      background: transparent;
+      display: inline-flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 8px;
       font-family: ui-monospace, "Cascadia Code", "Fira Code", monospace;
-      padding: 2rem 1rem;
-      gap: 1.5rem;
     }
 
+    /* Standalone mode: centered dark page for browser use */
+    body.standalone {
+      background: #11111b;
+      min-width: 100vw;
+      min-height: 100vh;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body.standalone header { display: flex; }
+
     header {
+      display: none;
       color: var(--glow-color);
-      font-size: 1.1rem;
+      font-size: 1rem;
       letter-spacing: 0.25em;
       text-transform: uppercase;
     }
 
+    /* ── keyboard shell ───────────────────────────────────────── */
     .keyboard {
       display: flex;
       flex-direction: column;
       gap: 5px;
-      background: #181825;
+      background: rgba(24, 24, 37, 0.92);
       border: 1px solid #313244;
-      border-radius: 12px;
-      padding: 14px;
+      border-radius: 10px;
+      padding: 10px;
+      position: relative;
+      transition: opacity 300ms;
+    }
+
+    /* Privacy mode: dim everything and show an overlay message */
+    .keyboard.privacy {
+      opacity: 0.25;
+      pointer-events: none;
+    }
+
+    .privacy-banner {
+      display: none;
+      position: absolute;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4em;
+      color: var(--privacy-color);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      border-radius: 10px;
+      z-index: 10;
+    }
+
+    .keyboard.privacy + .privacy-banner {
+      display: flex;
     }
 
     .row {
@@ -53,68 +93,73 @@
       align-items: center;
     }
 
+    /* ── individual key ───────────────────────────────────────── */
     .key {
-      height: 2.8rem;
-      min-width: 2.8rem;
+      height: 2.6rem;
+      min-width: 2.6rem;
       background: var(--key-bg);
       border: 1px solid var(--key-border);
       border-bottom: 3px solid var(--key-border);
       border-radius: 5px;
       color: var(--key-text);
       font-family: inherit;
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       font-weight: 600;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 0 0.45rem;
+      padding: 0 0.4rem;
       user-select: none;
       white-space: pre;
       transition:
-        background  60ms ease,
-        color       60ms ease,
-        box-shadow  60ms ease,
-        border-color 60ms ease;
+        background  50ms ease,
+        color       50ms ease,
+        box-shadow  50ms ease,
+        border-color 50ms ease;
     }
 
     /* width multipliers */
-    .key[data-w="1.25"] { min-width: 3.5rem; }
-    .key[data-w="1.5"]  { min-width: 4.2rem; }
-    .key[data-w="1.75"] { min-width: 4.9rem; }
-    .key[data-w="2"]    { min-width: 5.6rem; }
-    .key[data-w="2.25"] { min-width: 6.3rem; }
-    .key[data-w="2.75"] { min-width: 7.7rem; }
-    .key[data-w="6.25"] { min-width: 17.5rem; }
+    .key[data-w="1.25"] { min-width: 3.25rem; }
+    .key[data-w="1.5"]  { min-width: 3.9rem; }
+    .key[data-w="1.75"] { min-width: 4.55rem; }
+    .key[data-w="2"]    { min-width: 5.2rem; }
+    .key[data-w="2.25"] { min-width: 5.85rem; }
+    .key[data-w="2.75"] { min-width: 7.15rem; }
+    .key[data-w="6.25"] { min-width: 16.25rem; }
 
     .key.active {
-      background:    var(--glow-color);
-      color:         var(--glow-text);
-      border-color:  var(--glow-color);
-      box-shadow:    0 0 10px 2px color-mix(in srgb, var(--glow-color) 60%, transparent);
+      background:   var(--glow-color);
+      color:        var(--glow-text);
+      border-color: var(--glow-color);
+      box-shadow:   0 0 8px 2px color-mix(in srgb, var(--glow-color) 55%, transparent);
     }
 
-    .gap { width: 0.9rem; flex-shrink: 0; }
+    .gap { width: 0.75rem; flex-shrink: 0; }
 
     footer {
       color: var(--status-muted);
-      font-size: 0.7rem;
+      font-size: 0.65rem;
       letter-spacing: 0.06em;
+      padding-left: 2px;
       transition: color 200ms;
     }
     footer.ok { color: var(--status-ok); }
+    footer.privacy { color: var(--privacy-color); }
   </style>
 </head>
 <body>
   <header>evglow</header>
   <div class="keyboard" id="keyboard"></div>
+  <div class="privacy-banner" id="privacy-banner">🔒 PROTECTED</div>
   <footer id="status">connecting…</footer>
 
   <script>
-    // ── Layout definitions ─────────────────────────────────────────────────
-    // Each entry: [evdev_key_name, display_label, width_multiplier?]
-    // null inserts a narrow visual gap between key groups.
-    // Key names come from evdev KeyCode Debug output, e.g. KEY_A, KEY_102ND.
+    // ── Standalone mode ────────────────────────────────────────────────────
+    if (new URLSearchParams(location.search).has('standalone')) {
+      document.body.classList.add('standalone');
+    }
 
+    // ── Layout definitions ─────────────────────────────────────────────────
     const QWERTY = [
       [
         ['KEY_ESC','Esc'], null,
@@ -157,10 +202,10 @@
       ],
     ];
 
-    // German QWERTZ (ISO layout, incl. extra KEY_102ND key and umlauts)
-    // evdev key codes are physical-position based:
-    //   KEY_Y physical position → labelled "Z" on German keyboard
-    //   KEY_Z physical position → labelled "Y" on German keyboard
+    // German QWERTZ — evdev codes are physical positions:
+    //   KEY_Y (physical QWERTY-Y) → labelled "Z" on German keyboard
+    //   KEY_Z (physical QWERTY-Z) → labelled "Y" on German keyboard
+    //   KEY_102ND → extra ISO key between left Shift and Z/Y
     const QWERTZ = [
       [
         ['KEY_ESC','Esc'], null,
@@ -177,11 +222,9 @@
       [
         ['KEY_TAB','Tab', 1.5],
         ['KEY_Q','Q'], ['KEY_W','W'], ['KEY_E','E'], ['KEY_R','R'],
-        ['KEY_T','T'],
-        ['KEY_Y','Z'],   // physical Y position → German Z
-        ['KEY_U','U'], ['KEY_I','I'], ['KEY_O','O'], ['KEY_P','P'],
-        ['KEY_LEFTBRACE','Ü'], ['KEY_RIGHTBRACE','+'],
-        ['KEY_BACKSLASH','#', 1.5],
+        ['KEY_T','T'], ['KEY_Y','Z'], ['KEY_U','U'], ['KEY_I','I'],
+        ['KEY_O','O'], ['KEY_P','P'], ['KEY_LEFTBRACE','Ü'],
+        ['KEY_RIGHTBRACE','+'], ['KEY_BACKSLASH','#', 1.5],
       ],
       [
         ['KEY_CAPSLOCK','Caps', 1.75],
@@ -192,9 +235,8 @@
       ],
       [
         ['KEY_LEFTSHIFT','Shift', 2.25],
-        ['KEY_102ND','<'],  // extra ISO key between Shift and Z/Y
-        ['KEY_Z','Y'],      // physical Z position → German Y
-        ['KEY_X','X'], ['KEY_C','C'], ['KEY_V','V'],
+        ['KEY_102ND','<'],
+        ['KEY_Z','Y'], ['KEY_X','X'], ['KEY_C','C'], ['KEY_V','V'],
         ['KEY_B','B'], ['KEY_N','N'], ['KEY_M','M'],
         ['KEY_COMMA',','], ['KEY_DOT','.'], ['KEY_SLASH','-'],
         ['KEY_RIGHTSHIFT','Shift', 2.75],
@@ -215,16 +257,15 @@
     function buildKeyboard(rows) {
       const kb = document.getElementById('keyboard');
       kb.innerHTML = '';
-      for (const key of Object.keys(keyEls)) delete keyEls[key];
-
+      for (const k of Object.keys(keyEls)) delete keyEls[k];
       for (const row of rows) {
         const rowEl = document.createElement('div');
         rowEl.className = 'row';
         for (const entry of row) {
           if (entry === null) {
-            const gap = document.createElement('div');
-            gap.className = 'gap';
-            rowEl.appendChild(gap);
+            const g = document.createElement('div');
+            g.className = 'gap';
+            rowEl.appendChild(g);
             continue;
           }
           const [name, label, w] = entry;
@@ -243,22 +284,41 @@
       keyEls[name]?.classList.toggle('active', on);
     }
 
-    // ── WebSocket ──────────────────────────────────────────────────────────
+    function clearAll() {
+      for (const el of Object.values(keyEls)) el.classList.remove('active');
+    }
+
+    // ── Privacy mode ───────────────────────────────────────────────────────
+    const kb = document.getElementById('keyboard');
     const statusEl = document.getElementById('status');
 
+    function enterPrivacy() {
+      clearAll();
+      kb.classList.add('privacy');
+      statusEl.textContent = 'protected';
+      statusEl.className = 'privacy';
+    }
+
+    function exitPrivacy() {
+      kb.classList.remove('privacy');
+      statusEl.textContent = 'connected';
+      statusEl.className = 'ok';
+    }
+
+    // ── WebSocket ──────────────────────────────────────────────────────────
     function connect() {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
 
       ws.onopen = () => {
-        statusEl.textContent = 'connected';
-        statusEl.className = 'ok';
+        // Status updated by the first message (snapshot or privacy).
       };
 
       ws.onclose = () => {
         statusEl.textContent = 'disconnected — retrying…';
         statusEl.className = '';
-        for (const el of Object.values(keyEls)) el.classList.remove('active');
+        clearAll();
+        exitPrivacy();
         setTimeout(connect, 1500);
       };
 
@@ -267,11 +327,18 @@
       ws.onmessage = ({ data }) => {
         const msg = JSON.parse(data);
         switch (msg.type) {
+          case 'privacy':
+            enterPrivacy();
+            break;
           case 'snapshot':
-            for (const el of Object.values(keyEls)) el.classList.remove('active');
+            exitPrivacy();
+            clearAll();
             for (const key of msg.keys) setActive(key, true);
+            statusEl.textContent = 'connected';
+            statusEl.className = 'ok';
             break;
           case 'press':
+            exitPrivacy();
             setActive(msg.key, true);
             break;
           case 'release':

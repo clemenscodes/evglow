@@ -7,16 +7,24 @@
 ///   on connect : {"type":"snapshot","keys":["KEY_A","KEY_LEFTSHIFT",...]}
 ///   on press   : {"type":"press",   "key":"KEY_A"}
 ///   on release : {"type":"release", "key":"KEY_A"}
+///   on mute    : {"type":"privacy"}          — sensitive window focused
+///   on unmute  : {"type":"snapshot","keys":[]} — back to allowed window
 ///
-/// HTTP GET /       → built-in virtual keyboard UI (good as OBS browser source)
+/// HTTP GET /       → built-in virtual keyboard UI
 /// HTTP GET /ws     → WebSocket upgrade endpoint
 /// HTTP GET /config → {"layout":"qwertz"} — consumed by the built-in UI
 
 use std::{
     collections::HashSet,
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     thread,
+    time::Duration,
 };
 
 use axum::{
@@ -45,16 +53,14 @@ static INDEX_HTML: &str = include_str!("web/index.html");
 #[command(
     name = "evglow",
     about = "Broadcast live key-press state from the Linux kernel to the browser",
-    long_about = None,
 )]
 struct Args {
-    /// Explicitly watch this input device (can be repeated).
-    /// When provided, auto-detection is skipped entirely.
-    /// Use --list-devices to find the path for tools like xremap.
+    /// Explicitly watch this input device (repeatable; skips auto-detection).
+    /// Use --list-devices to find xremap or other virtual keyboard paths.
     #[arg(short, long, value_name = "PATH")]
     device: Vec<PathBuf>,
 
-    /// Print all input devices (path, name, physical path) and exit.
+    /// Print all input devices and exit.
     #[arg(short, long)]
     list_devices: bool,
 
@@ -62,10 +68,17 @@ struct Args {
     #[arg(short, long, default_value = "7331")]
     port: u16,
 
-    /// Keyboard layout to display in the UI.
-    /// Options: qwerty, qwertz
+    /// Keyboard layout to display in the UI (qwerty, qwertz).
     #[arg(short = 'L', long, default_value = "qwerty")]
     layout: String,
+
+    /// Only broadcast keys when a window matching PATTERN is focused.
+    /// Matched case-insensitively against window class and title.
+    /// Repeatable: --allow cs2 --allow gamescope
+    /// When omitted, keys are always broadcast.
+    /// Requires Hyprland (uses its IPC socket).
+    #[arg(short, long, value_name = "PATTERN")]
+    allow: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -78,6 +91,8 @@ enum KeyEvent {
     Snapshot { keys: Vec<String> },
     Press { key: String },
     Release { key: String },
+    /// Sensitive window focused — clients should hide/dim key display.
+    Privacy,
 }
 
 // ---------------------------------------------------------------------------
@@ -88,6 +103,8 @@ struct AppState {
     keys: Mutex<HashSet<String>>,
     tx: broadcast::Sender<String>,
     layout: String,
+    /// True when a non-allowed window is focused and we are suppressing events.
+    muted: AtomicBool,
 }
 
 // ---------------------------------------------------------------------------
@@ -95,10 +112,7 @@ struct AppState {
 // ---------------------------------------------------------------------------
 
 fn list_all_devices() {
-    println!(
-        "{:<28} {:<40} {}",
-        "PATH", "NAME", "PHYSICAL PATH"
-    );
+    println!("{:<28} {:<40} {}", "PATH", "NAME", "PHYSICAL PATH");
     println!("{}", "-".repeat(85));
     for (path, device) in evdev::enumerate() {
         let name = device.name().unwrap_or("<unknown>");
@@ -108,19 +122,10 @@ fn list_all_devices() {
             .map(|k| k.contains(KeyCode::KEY_A) && k.contains(KeyCode::KEY_SPACE))
             .unwrap_or(false);
         let hint = if is_keyboard { "  ← keyboard" } else { "" };
-        println!(
-            "{:<28} {:<40} {}{}",
-            path.display(),
-            name,
-            phys,
-            hint
-        );
+        println!("{:<28} {:<40} {}{}", path.display(), name, phys, hint);
     }
 }
 
-/// Auto-detect physical keyboards, excluding virtual/uinput devices.
-/// When xremap (or similar) is running it grabs the physical keyboard via
-/// EVIOCGRAB and creates its own virtual device — use --device to watch that.
 fn find_keyboards() -> Vec<Device> {
     evdev::enumerate()
         .filter_map(|(_, device)| {
@@ -157,6 +162,88 @@ fn open_devices(args: &Args) -> Vec<Device> {
 }
 
 // ---------------------------------------------------------------------------
+// Hyprland focus monitor — mutes broadcasts when a non-allowed window is active
+// ---------------------------------------------------------------------------
+
+fn hyprland_socket(file: &str) -> Option<String> {
+    let runtime = std::env::var("XDG_RUNTIME_DIR").ok()?;
+    let sig = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
+    Some(format!("{}/hypr/{}/{}", runtime, sig, file))
+}
+
+fn query_active_window() -> Option<(String, String)> {
+    let path = hyprland_socket(".socket.sock")?;
+    let mut stream = UnixStream::connect(&path).ok()?;
+    stream.write_all(b"j/activewindow").ok()?;
+    let mut buf = String::new();
+    stream.read_to_string(&mut buf).ok()?;
+    let class = json_str_field(&buf, "class")?;
+    let title = json_str_field(&buf, "title").unwrap_or_default();
+    Some((class, title))
+}
+
+fn json_str_field(json: &str, field: &str) -> Option<String> {
+    let needle = format!("\"{}\":\"", field);
+    let start = json.find(&needle)? + needle.len();
+    let end = json[start..].find('"')? + start;
+    Some(json[start..end].to_string())
+}
+
+fn is_allowed(class: &str, title: &str, patterns: &[String]) -> bool {
+    patterns.iter().any(|p| {
+        let p = p.to_lowercase();
+        class.to_lowercase().contains(&p) || title.to_lowercase().contains(&p)
+    })
+}
+
+fn set_muted(state: &Arc<AppState>, mute: bool) {
+    let was_muted = state.muted.swap(mute, Ordering::SeqCst);
+    if mute && !was_muted {
+        state.keys.lock().unwrap().clear();
+        let msg = serde_json::to_string(&KeyEvent::Privacy).unwrap();
+        let _ = state.tx.send(msg);
+        eprintln!("evglow: privacy mode — suppressing key events");
+    } else if !mute && was_muted {
+        let msg = serde_json::to_string(&KeyEvent::Snapshot { keys: vec![] }).unwrap();
+        let _ = state.tx.send(msg);
+        eprintln!("evglow: active — resuming key events");
+    }
+}
+
+fn spawn_focus_monitor(state: Arc<AppState>, allow: Vec<String>) {
+    if allow.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        // Check current window immediately on startup.
+        if let Some((class, title)) = query_active_window() {
+            set_muted(&state, !is_allowed(&class, &title, &allow));
+        }
+
+        loop {
+            let Some(path) = hyprland_socket(".socket2.sock") else {
+                eprintln!("evglow: Hyprland IPC not available — app filtering disabled");
+                set_muted(&state, false);
+                return;
+            };
+            match UnixStream::connect(&path) {
+                Ok(stream) => {
+                    for line in BufReader::new(stream).lines().flatten() {
+                        if let Some(("activewindow", data)) = line.split_once(">>") {
+                            let (class, title) = data.split_once(',').unwrap_or((data, ""));
+                            set_muted(&state, !is_allowed(class.trim(), title.trim(), &allow));
+                        }
+                    }
+                    eprintln!("evglow: Hyprland event socket closed, reconnecting…");
+                }
+                Err(e) => eprintln!("evglow: Hyprland IPC connect error: {e}"),
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
 // Per-device blocking reader (runs in its own OS thread)
 // ---------------------------------------------------------------------------
 
@@ -177,8 +264,11 @@ fn spawn_keyboard_reader(mut device: Device, state: Arc<AppState>) {
                     continue;
                 }
                 let value = ev.value();
-                // 0 = release, 1 = press, 2 = auto-repeat (ignored)
                 if value != 0 && value != 1 {
+                    continue;
+                }
+                // Silently drop events while in privacy mode.
+                if state.muted.load(Ordering::SeqCst) {
                     continue;
                 }
                 let key = format!("{:?}", KeyCode(ev.code()));
@@ -215,9 +305,14 @@ async fn ws_handler(
 }
 
 async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
-    let current: Vec<String> = state.keys.lock().unwrap().iter().cloned().collect();
-    let snapshot = serde_json::to_string(&KeyEvent::Snapshot { keys: current }).unwrap();
-    if socket.send(Message::Text(snapshot)).await.is_err() {
+    // New clients start in whatever the current mode is.
+    let initial = if state.muted.load(Ordering::SeqCst) {
+        serde_json::to_string(&KeyEvent::Privacy).unwrap()
+    } else {
+        let keys: Vec<String> = state.keys.lock().unwrap().iter().cloned().collect();
+        serde_json::to_string(&KeyEvent::Snapshot { keys }).unwrap()
+    };
+    if socket.send(Message::Text(initial)).await.is_err() {
         return;
     }
 
@@ -253,12 +348,9 @@ async fn main() {
         eprintln!(
             "evglow: no input devices found.\n\
              \n\
-             Tip — if you use xremap or another key remapper, run:\n\
+             Tip — if you use xremap, run:\n\
              \n\
              evglow --list-devices\n\
-             \n\
-             Then pass the virtual device explicitly:\n\
-             \n\
              evglow --device /dev/input/eventN\n\
              \n\
              You may also need: sudo usermod -aG input $USER  (log out and back in)"
@@ -266,17 +358,28 @@ async fn main() {
         std::process::exit(1);
     }
 
-    let layout = args.layout.clone();
     let (tx, _) = broadcast::channel(BROADCAST_CAPACITY);
     let state = Arc::new(AppState {
         keys: Mutex::new(HashSet::new()),
         tx,
-        layout,
+        layout: args.layout.clone(),
+        muted: AtomicBool::new(false),
     });
+
+    // Start focus monitoring before keyboard readers so privacy mode is set
+    // correctly before the first event arrives.
+    spawn_focus_monitor(Arc::clone(&state), args.allow.clone());
 
     for device in devices {
         spawn_keyboard_reader(device, Arc::clone(&state));
     }
+
+    if !args.allow.is_empty() {
+        eprintln!("evglow: allow filter = {:?}", args.allow);
+    }
+    eprintln!("evglow: layout  = {}", state.layout);
+    eprintln!("evglow: UI      → http://127.0.0.1:{}", args.port);
+    eprintln!("evglow: WS      → ws://127.0.0.1:{}/ws", args.port);
 
     let app = Router::new()
         .route("/", get(serve_ui))
@@ -285,9 +388,6 @@ async fn main() {
         .with_state(Arc::clone(&state));
 
     let addr = format!("0.0.0.0:{}", args.port);
-    eprintln!("evglow: layout  = {}", state.layout);
-    eprintln!("evglow: UI  → http://127.0.0.1:{}", args.port);
-    eprintln!("evglow: WS  → ws://127.0.0.1:{}/ws", args.port);
     let listener = tokio::net::TcpListener::bind(&addr).await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
