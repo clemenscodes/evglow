@@ -28,6 +28,18 @@ let
   wrappedPackage = pkgs.writeShellScriptBin "evglow" ''
     exec ${cfg.package}/bin/evglow --config ${configFile} "$@"
   '';
+
+  # Kill any running evglow instance and start a fresh one in the background.
+  # Useful after a nixos-rebuild that changes the config without a reboot.
+  restartScript = pkgs.writeShellApplication {
+    name = "evglow-restart";
+    runtimeInputs = [ wrappedPackage pkgs.procps ];
+    text = ''
+      pkill -x evglow || true
+      evglow &
+      disown
+    '';
+  };
 in
 {
   options.services.evglow = {
@@ -155,7 +167,7 @@ in
     # Ensure the configured user can read /dev/input devices.
     users.users.${cfg.user}.extraGroups = [ "input" ];
 
-    # Install the pre-configured binary system-wide so it is in PATH.
-    environment.systemPackages = [ wrappedPackage ];
+    # Install the pre-configured binary and restart helper system-wide.
+    environment.systemPackages = [ wrappedPackage restartScript ];
   };
 }
