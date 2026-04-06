@@ -1,27 +1,26 @@
-self:
-{
+self: {
   config,
   lib,
   pkgs,
   ...
-}:
-let
+}: let
   cfg = config.services.evglow;
 
   # Build the TOML config file from module options.
-  configAttrs = {
-    port = cfg.port;
-    layout = cfg.layout;
-    "device-paths" = cfg.devicePaths;
-    "device-names" = cfg.deviceNames;
-  }
-  // lib.optionalAttrs (cfg.class != null) { class = cfg.class; }
-  // lib.optionalAttrs (cfg.title != null) { title = cfg.title; }
-  // lib.optionalAttrs (cfg.x != null) { x = cfg.x; }
-  // lib.optionalAttrs (cfg.y != null) { y = cfg.y; }
-  // lib.optionalAttrs (cfg.scale != null) { scale = cfg.scale; };
+  configAttrs =
+    {
+      port = cfg.port;
+      layout = cfg.layout;
+      "device-paths" = cfg.devicePaths;
+      "device-names" = cfg.deviceNames;
+    }
+    // lib.optionalAttrs (cfg.class != null) {class = cfg.class;}
+    // lib.optionalAttrs (cfg.title != null) {title = cfg.title;}
+    // lib.optionalAttrs (cfg.x != null) {x = cfg.x;}
+    // lib.optionalAttrs (cfg.y != null) {y = cfg.y;}
+    // lib.optionalAttrs (cfg.scale != null) {scale = cfg.scale;};
 
-  configFile = (pkgs.formats.toml { }).generate "evglow.toml" configAttrs;
+  configFile = (pkgs.formats.toml {}).generate "evglow.toml" configAttrs;
 
   # Wrap the binary so it always loads the generated config.
   # CLI flags passed by the user still override file values.
@@ -33,15 +32,14 @@ let
   # Useful after a nixos-rebuild that changes the config without a reboot.
   restartScript = pkgs.writeShellApplication {
     name = "evglow-restart";
-    runtimeInputs = [ wrappedPackage pkgs.procps ];
+    runtimeInputs = [wrappedPackage pkgs.procps];
     text = ''
       pkill -x evglow || true
       evglow &
       disown
     '';
   };
-in
-{
+in {
   options.services.evglow = {
     enable = lib.mkEnableOption "evglow keyboard visualizer";
 
@@ -81,15 +79,15 @@ in
 
     devicePaths = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [ "/dev/input/event28" ];
+      default = [];
+      example = ["/dev/input/event28"];
       description = "Explicit /dev/input paths to watch (--device-path).";
     };
 
     deviceNames = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [ "xremap" ];
+      default = [];
+      example = ["xremap"];
       description = "Device name substrings to match (--device-name). Case-insensitive.";
     };
 
@@ -165,9 +163,9 @@ in
     services.evglow.finalPackage = wrappedPackage;
 
     # Ensure the configured user can read /dev/input devices.
-    users.users.${cfg.user}.extraGroups = [ "input" ];
+    users.users.${cfg.user}.extraGroups = ["input"];
 
     # Install the pre-configured binary and restart helper system-wide.
-    environment.systemPackages = [ wrappedPackage restartScript ];
+    environment.systemPackages = [wrappedPackage restartScript];
   };
 }

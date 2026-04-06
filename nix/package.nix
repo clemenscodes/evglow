@@ -3,8 +3,7 @@
   craneLib,
   udev,
   pkg-config,
-}:
-let
+}: let
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.unions [
@@ -25,11 +24,13 @@ let
 
   cargoArtifacts = craneLib.buildDepsOnly commonArgs;
 in
-  craneLib.buildPackage (commonArgs
+  craneLib.buildPackage (
+    commonArgs
     // {
       inherit cargoArtifacts;
       CARGO_BUILD_RUSTFLAGS = "-C strip=symbols";
       # Expose build intermediates so flake.nix can reuse them for checks
       # without rebuilding deps a second time.
       passthru = {inherit src commonArgs cargoArtifacts;};
-    })
+    }
+  )
