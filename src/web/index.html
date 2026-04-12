@@ -232,36 +232,33 @@
       ],
     ];
 
-    // German QWERTZ — evdev codes are physical positions:
+    // German QWERTZ — compact layout matching the Wooting 60HE physical keyboard.
+    // evdev codes are physical positions:
     //   KEY_Y (physical QWERTY-Y) → labelled "Z" on German keyboard
     //   KEY_Z (physical QWERTY-Z) → labelled "Y" on German keyboard
-    //   KEY_102ND → extra ISO key between left Shift and Z/Y
+    //   KEY_102ND → extra ISO key between left Shift and Y
+    // No F-key row — this is a 60% compact layout.
     const QWERTZ = [
       [
-        ['KEY_ESC','Esc'], null,
-        ['KEY_F1','F1'], ['KEY_F2','F2'], ['KEY_F3','F3'], ['KEY_F4','F4'], null,
-        ['KEY_F5','F5'], ['KEY_F6','F6'], ['KEY_F7','F7'], ['KEY_F8','F8'], null,
-        ['KEY_F9','F9'], ['KEY_F10','F10'], ['KEY_F11','F11'], ['KEY_F12','F12'],
+        // Number row: Esc(1) + 1-0(10) + ß(1) + ´(1) + Backspace(2) = 15u
+        ['KEY_ESC','Esc'],  ['KEY_1','1'], ['KEY_2','2'], ['KEY_3','3'],
+        ['KEY_4','4'],      ['KEY_5','5'], ['KEY_6','6'], ['KEY_7','7'],
+        ['KEY_8','8'],      ['KEY_9','9'], ['KEY_0','0'], ['KEY_MINUS','ß'],
+        ['KEY_EQUAL','´'],  ['KEY_BACKSPACE','←', 2],
       ],
       [
-        ['KEY_GRAVE','^'],  ['KEY_1','1'], ['KEY_2','2'], ['KEY_3','3'],
-        ['KEY_4','4'],       ['KEY_5','5'], ['KEY_6','6'], ['KEY_7','7'],
-        ['KEY_8','8'],       ['KEY_9','9'], ['KEY_0','0'], ['KEY_MINUS','ß'],
-        ['KEY_EQUAL','´'],  ['KEY_BACKSPACE','Backspace', 2],
-      ],
-      [
-        // QWERTZ row: Tab(1.5) + 12 keys = 13.5u. No Enter here — the 1.5u
-        // gap on the right is covered by the iso-enter element above.
-        ['KEY_TAB','Tab', 1.5],
+        // QWERTZ row: Tab(1.5) + 12 keys = 13.5u. ISO Enter top(1.5u) spans
+        // into the home row via absolute positioning.
+        ['KEY_TAB','⇥', 1.5],
         ['KEY_Q','Q'], ['KEY_W','W'], ['KEY_E','E'], ['KEY_R','R'],
         ['KEY_T','T'], ['KEY_Y','Z'], ['KEY_U','U'], ['KEY_I','I'],
         ['KEY_O','O'], ['KEY_P','P'], ['KEY_LEFTBRACE','Ü'],
         ['KEY_RIGHTBRACE','+'],
       ],
       [
-        // Home row: Caps(1.75) + 11 alpha + #(1) = 13.75u. No Enter in this
-        // row — the iso-enter element spans both rows via absolute positioning.
-        ['KEY_CAPSLOCK','Caps', 1.75],
+        // Home row: Caps(1.75) + 11 alpha + #(1) = 13.75u. ISO Enter bottom(1.25u)
+        // is handled by the absolute-positioned svg element.
+        ['KEY_CAPSLOCK','⇪', 1.75],
         ['KEY_A','A'], ['KEY_S','S'], ['KEY_D','D'], ['KEY_F','F'],
         ['KEY_G','G'], ['KEY_H','H'], ['KEY_J','J'], ['KEY_K','K'],
         ['KEY_L','L'], ['KEY_SEMICOLON','Ö'], ['KEY_APOSTROPHE','Ä'],
@@ -270,19 +267,20 @@
         ['KEY_ENTER','Enter', null, 'iso-enter'],
       ],
       [
-        // Shift: LShift(1.25) + <(1) + 10 alpha + RShift(2.75) = 15u
-        ['KEY_LEFTSHIFT','Shift', 1.25],
+        // Shift row: L-Shift(1.25) + <(1) + 10 alpha + R-Shift(2.75) = 15u
+        ['KEY_LEFTSHIFT','⇧', 1.25],
         ['KEY_102ND','<'],
         ['KEY_Z','Y'], ['KEY_X','X'], ['KEY_C','C'], ['KEY_V','V'],
         ['KEY_B','B'], ['KEY_N','N'], ['KEY_M','M'],
         ['KEY_COMMA',','], ['KEY_DOT','.'], ['KEY_SLASH','-'],
-        ['KEY_RIGHTSHIFT','Shift', 2.75],
+        ['KEY_RIGHTSHIFT','⇧', 'flex'],
       ],
       [
-        ['KEY_LEFTCTRL','Ctrl', 1.25], ['KEY_LEFTMETA','Meta', 1.25],
-        ['KEY_LEFTALT','Alt', 1.25],   ['KEY_SPACE','Space', 6.25],
-        ['KEY_RIGHTALT','AltGr', 1.25], ['KEY_RIGHTMETA','Meta', 1.25],
-        ['KEY_COMPOSE','Menu', 1.25],   ['KEY_RIGHTCTRL','Ctrl', 1.25],
+        // Bottom row: 7 × 1.25u + Spacebar(flex) = full width
+        ['KEY_LEFTCTRL','L-Ctrl', 1.25], ['KEY_LEFTMETA','Super', 1.25],
+        ['KEY_LEFTALT','L-Alt', 1.25],    ['KEY_SPACE','Space', 'flex'],
+        ['KEY_RIGHTALT','R-Alt', 1.25],  ['KEY_COMPOSE','Menu', 1.25],
+        ['KEY_RIGHTCTRL','R-Ctrl', 1.25], ['KEY_FN','Fn 1', 1.25],
       ],
     ];
 
@@ -436,11 +434,12 @@
       el.appendChild(outline);
 
       const text = document.createElementNS(NS, 'text');
-      text.textContent = 'Enter';
+      text.textContent = '↵';
       text.classList.add('key-label');
-      text.setAttribute('x', w - 6);
-      text.setAttribute('y', 16);
-      text.setAttribute('text-anchor', 'end');
+      text.setAttribute('x', notchX + (w - notchX) / 2);
+      text.setAttribute('y', splitY / 2);
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('dy', '0.35em');
       el.appendChild(text);
     }
 
@@ -504,12 +503,21 @@
           const kb = document.getElementById('keyboard');
           const x = cfg.x ?? 0;
           const y = cfg.y ?? 0;
-          const scale = cfg.scale ?? 1;
           kb.style.position = 'absolute';
           kb.style.left = x + 'px';
           kb.style.top = y + 'px';
           kb.style.transformOrigin = 'top left';
-          kb.style.transform = `scale(${scale})`;
+          if (cfg.height != null) {
+            // Derive scale from desired pixel height after layout is painted.
+            requestAnimationFrame(() => {
+              const naturalHeight = kb.offsetHeight;
+              if (naturalHeight > 0) {
+                kb.style.transform = `scale(${cfg.height / naturalHeight})`;
+              }
+            });
+          } else {
+            kb.style.transform = `scale(${cfg.scale ?? 1})`;
+          }
         }
       } catch (_) {}
       buildKeyboard(LAYOUTS[layout]);
