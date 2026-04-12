@@ -473,10 +473,13 @@ fn init_tracing(log_path: Option<&str>) -> Option<tracing_appender::non_blocking
             None
         }
         Some(path) => {
-            let file_appender = tracing_appender::rolling::never(
-                std::path::Path::new(path).parent().unwrap_or(std::path::Path::new(".")),
-                std::path::Path::new(path).file_name().unwrap_or(std::ffi::OsStr::new("evglow.log")),
-            );
+            let log_path = std::path::Path::new(path);
+            let log_dir = log_path.parent().unwrap_or(std::path::Path::new("."));
+            let log_file = log_path.file_name().unwrap_or(std::ffi::OsStr::new("evglow.log"));
+            if let Err(error) = std::fs::create_dir_all(log_dir) {
+                eprintln!("evglow: could not create log directory {log_dir:?}: {error}");
+            }
+            let file_appender = tracing_appender::rolling::never(log_dir, log_file);
             let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
             tracing_subscriber::registry()
                 .with(filter)
