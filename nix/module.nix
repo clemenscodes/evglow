@@ -18,7 +18,9 @@ self: {
     // lib.optionalAttrs (cfg.title != null) {title = cfg.title;}
     // lib.optionalAttrs (cfg.x != null) {x = cfg.x;}
     // lib.optionalAttrs (cfg.y != null) {y = cfg.y;}
-    // lib.optionalAttrs (cfg.scale != null) {scale = cfg.scale;};
+    // lib.optionalAttrs (cfg.scale != null) {scale = cfg.scale;}
+    // lib.optionalAttrs (cfg.height != null) {inherit (cfg) height;}
+    // lib.optionalAttrs (cfg.log != null) {inherit (cfg) log;};
 
   configFile = (pkgs.formats.toml {}).generate "evglow.toml" configAttrs;
 
@@ -142,6 +144,28 @@ in {
         Scale factor applied to the keyboard widget in the OBS browser source.
         null means 1.0 (no scaling). Useful when the OBS source is sized to a
         4K scene but the widget should appear larger.
+      '';
+    };
+
+    height = lib.mkOption {
+      type = lib.types.nullOr lib.types.int;
+      default = null;
+      example = 300;
+      description = ''
+        Target height in pixels for the keyboard widget.
+        Overrides scale by computing scale = height / natural_height.
+        null means no height override (scale is used instead).
+      '';
+    };
+
+    log = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "/tmp/evglow.log";
+      description = ''
+        Path to a file where log output is appended in addition to stderr.
+        Useful when launched via exec-once in Hyprland where stderr is not visible.
+        null disables file logging.
       '';
     };
 
