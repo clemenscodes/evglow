@@ -47,7 +47,7 @@ in {
 
     package = lib.mkOption {
       type = lib.types.package;
-      default = self.packages.${pkgs.system}.evglow;
+      default = self.packages.${pkgs.stdenv.hostPlatform.system}.evglow;
       defaultText = lib.literalExpression "inputs.evglow.packages.\${system}.evglow";
       description = "The evglow package to use.";
     };
