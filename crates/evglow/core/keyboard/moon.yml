@@ -1,0 +1,10 @@
+$schema: '../../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_core_keyboard'
+language: 'rust'
+stack: 'systems'
+layer: 'library'
+tags: ['crate', 'evglow', 'domain']
+
+dependsOn:
+  - 'evglow_core_key'

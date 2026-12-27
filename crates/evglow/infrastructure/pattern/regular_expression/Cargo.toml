@@ -1,0 +1,16 @@
+[package]
+name = "evglow_infrastructure_pattern_regular_expression"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+domain_driven_design_core.workspace = true
+evglow_core_window.workspace = true
+regex.workspace = true

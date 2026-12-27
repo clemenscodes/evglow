@@ -1,0 +1,26 @@
+[package]
+name = "evglow_presentation_command_line"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "evglow"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+domain_driven_design_core.workspace = true
+evglow_application.workspace = true
+evglow_infrastructure_device_hub_evdev.workspace = true
+evglow_infrastructure_journal_tracing_subscriber.workspace = true
+evglow_infrastructure_keyboard_channel_tokio.workspace = true
+evglow_infrastructure_pattern_regular_expression.workspace = true
+evglow_infrastructure_pause_tokio.workspace = true
+evglow_infrastructure_request_listener_axum.workspace = true
+evglow_infrastructure_setting_repository_toml.workspace = true
+evglow_infrastructure_window_focus_hyprland.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }

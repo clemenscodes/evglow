@@ -1,8 +1,8 @@
 # evglow
 
-A Linux-native keyboard visualizer that reads key events directly from the kernel via **evdev**. Pressed keys are broadcast in real time over a WebSocket so any frontend can consume them. A built-in virtual keyboard UI works as an OBS browser source overlay out of the box.
+A Linux-native keyboard visualizer that reads key events from the kernel through **evdev** and broadcasts them over a WebSocket. Its page shows the pressed keys on a keyboard and works as a browser source of OBS.
 
-Key event reading itself requires no window manager — evdev works at the kernel level. However, the **privacy feature** (suppressing keypresses when a non-game window is focused) requires **Hyprland**, as it relies on Hyprland's IPC socket to track the active window. Without Hyprland, privacy mode is unavailable and all keypresses are always broadcast.
+Reading the keys needs no compositor. The filter by the focused window needs **Hyprland**, because it reads the focused window from its socket. Without Hyprland every key is broadcast, and the log states it.
 
 ```
 Physical keyboard
@@ -18,13 +18,13 @@ Physical keyboard
 
 ## Features
 
-- **Kernel-level input** — reads `/dev/input/event*` directly via evdev; no X11 or Wayland dependency for key capture
-- **xremap / key-remapper aware** — find the virtual device by name with `--device-name xremap`
-- **Config file** — TOML config file support; CLI flags override file values
-- **WebSocket protocol** — simple JSON stream; write your own overlay in any language
-- **Built-in QWERTY and QWERTZ layouts** — served as a transparent browser overlay, ready for OBS
-- **Privacy mode** _(requires Hyprland)_ — uses Hyprland IPC to suppress keypresses when a non-allowed window is focused, preventing accidental exposure of passwords or private messages in your stream
-- **NixOS module** — proper `nixosModules.evglow` output; generates a config file and wraps the binary so `exec-once = evglow` works in Hyprland out of the box
+- **Input from the kernel**: reads `/dev/input/event*` through evdev, without X11 or Wayland
+- **Remappers**: finds the virtual device of xremap by its name with `--device-name xremap`
+- **Config file**: every flag has a key in a file of TOML, and a flag wins over the file
+- **WebSocket**: a stream of JSON for an overlay of your own in any language
+- **QWERTY and QWERTZ**: a transparent page, ready for OBS
+- **Privacy** _(requires Hyprland)_: shows no key while another window is focused, so no password and no private message reaches your stream
+- **NixOS module**: `nixosModules.evglow` writes the config and wraps the program, so `exec-once = evglow` works in Hyprland
 
 ---
 
@@ -78,12 +78,14 @@ Options:
       --x <PX>              Horizontal pixel offset of the keyboard widget [default: 0]
       --y <PX>              Vertical pixel offset of the keyboard widget [default: 0]
       --scale <FACTOR>      Scale factor for the keyboard widget [default: 1.0]
+      --height <PX>         Height of the keyboard widget, overrides --scale
+      --log <PATH>          Append the log to this file in addition to stderr
   -h, --help                Print help
 ```
 
 ### Typical invocations
 
-**Plain — show all keystrokes, auto-detect keyboard:**
+**Every key of every keyboard of hardware:**
 
 ```bash
 evglow --layout qwertz
@@ -104,7 +106,7 @@ evglow --list-devices
 evglow --device-path /dev/input/event28 --layout qwertz
 ```
 
-**Game-only mode (Hyprland) — CS2 via Gamescope:**
+**Only while the game is focused (Hyprland), such as CS2 in Gamescope:**
 
 ```bash
 evglow \
@@ -118,7 +120,7 @@ Key events are suppressed whenever a window that does not match both filters is 
 
 ### Config file
 
-All flags can be set in a TOML file. CLI flags always win over file values.
+Every flag can be set in a file of TOML, and a flag wins over the file. A file that is not readable or contains a wrong value ends the program with an error, so a mistake never turns the filter off.
 
 ```toml
 # ~/.config/evglow/config.toml
@@ -128,12 +130,10 @@ device-names = ["xremap"]
 class = "gamescope"
 title = "Counter-Strike 2"
 
-# OBS overlay positioning — set these so the OBS source can be sized to the
-# full scene (e.g. 3840×2160) and the widget is placed via config instead of
-# being dragged around in OBS.
+# The position of the keyboard in a source as large as the scene of OBS.
 x = 0.0        # horizontal pixel offset from top-left
 y = 900.0      # vertical pixel offset from top-left
-scale = 3.0    # scale multiplier (e.g. 3× makes the widget visible on 4K)
+scale = 3.0    # scale multiplier (e.g. 3 makes the widget visible on 4K)
 ```
 
 ```bash
@@ -144,14 +144,14 @@ evglow --config ~/.config/evglow/config.toml
 
 ## OBS setup
 
-### Set-and-forget (recommended)
+### A source as large as the scene (recommended)
 
 Size the browser source to your full scene resolution and let evglow handle positioning:
 
 1. Add a **Browser Source** in OBS.
 2. Set the URL to `http://127.0.0.1:7331`.
-3. Set width/height to your **full scene resolution** (e.g. 3840 × 2160 for 4K).
-4. Position the source at **0 / 0** — it covers the entire scene.
+3. Set width/height to your **full scene resolution** (e.g. 3840 x 2160 for 4K).
+4. Position the source at **0 / 0**, so it covers the entire scene.
 5. Control where the keyboard widget appears and how large it is via the config:
 
 ```toml
@@ -160,13 +160,13 @@ y = 900.0    # pixels from top edge
 scale = 3.0  # scale multiplier
 ```
 
-You never need to touch OBS again — adjust position and scale in the config file and restart evglow.
+From then on, change the position and the scale in the config and restart evglow.
 
-### Manual sizing (legacy)
+### A source as large as the keyboard
 
-Set width/height to roughly **800 × 220** and drag the source into position in OBS.
+Set width/height to roughly **800 x 220** and drag the source into position in OBS.
 
-The overlay auto-reconnects if evglow restarts. The page background is transparent — no dark rectangle bleeds into your stream.
+The overlay auto-reconnects if evglow restarts. The background of the page is transparent.
 
 For a standalone browser preview (dark background, centered), append `?standalone`:
 
@@ -180,53 +180,53 @@ http://127.0.0.1:7331/?standalone
 
 Connect to `ws://localhost:7331/ws`. All messages are JSON.
 
-The built-in UI (`src/web/index.html`) is a complete reference implementation of this protocol — copy it as a starting point for custom frontends. The only evglow-specific thing it does beyond the protocol is fetching `GET /config` to read the configured layout; a custom frontend that defines its own layout can skip that entirely.
+The page `crates/evglow/infrastructure/request_listener/axum/assets/index.html` is a complete client, and a starting point for your own.
 
 ### Messages sent by the server
 
-| `type`     | Fields           | Description                                                                            |
-| ---------- | ---------------- | -------------------------------------------------------------------------------------- |
-| `snapshot` | `keys: string[]` | Full list of currently held keys. Sent on connect and when resuming from privacy mode. |
-| `press`    | `key: string`    | A key was pressed.                                                                     |
-| `release`  | `key: string`    | A key was released.                                                                    |
-| `privacy`  | —                | A non-allowed window is focused; all held keys have been cleared server-side.          |
+| `type` | Fields | Description |
+| --- | --- | --- |
+| `snapshot` | `keys: string[]` | Every pressed key. It is the first message, and it is sent again when privacy ends and when a client lags behind. |
+| `press` | `key: string` | A key was pressed. |
+| `release` | `key: string` | A key was released. |
+| `privacy` | none | The filter rejects the focused window, and no key is pressed any more. |
 
 Key names match the Linux evdev `KeyCode` debug representation: `KEY_A`, `KEY_LEFTSHIFT`, `KEY_SPACE`, `KEY_102ND`, etc.
 
 ### Example session
 
 ```
-← {"type":"snapshot","keys":["KEY_LEFTSHIFT"]}
-← {"type":"press","key":"KEY_A"}
-← {"type":"release","key":"KEY_A"}
-← {"type":"release","key":"KEY_LEFTSHIFT"}
-← {"type":"privacy"}
-← {"type":"snapshot","keys":[]}
+{"type":"snapshot","keys":["KEY_LEFTSHIFT"]}
+{"type":"press","key":"KEY_A"}
+{"type":"release","key":"KEY_A"}
+{"type":"release","key":"KEY_LEFTSHIFT"}
+{"type":"privacy"}
+{"type":"snapshot","keys":[]}
 ```
 
 ### Minimal JS client
 
 ```js
 const ws = new WebSocket("ws://localhost:7331/ws");
-const held = new Set();
+const pressed = new Set();
 
 ws.onmessage = ({ data }) => {
   const msg = JSON.parse(data);
   if (msg.type === "snapshot") {
-    held.clear();
-    msg.keys.forEach((k) => held.add(k));
+    pressed.clear();
+    msg.keys.forEach((k) => pressed.add(k));
   } else if (msg.type === "press") {
-    held.add(msg.key);
+    pressed.add(msg.key);
   } else if (msg.type === "release") {
-    held.delete(msg.key);
+    pressed.delete(msg.key);
   } else if (msg.type === "privacy") {
-    held.clear();
+    pressed.clear();
   }
-  console.log("held:", [...held]);
+  console.log("pressed:", [...pressed]);
 };
 ```
 
-### Testing with websocat (included in devShell)
+### With websocat
 
 ```bash
 websocat ws://127.0.0.1:7331/ws
@@ -236,39 +236,26 @@ websocat ws://127.0.0.1:7331/ws
 
 ## HTTP endpoints
 
-| Endpoint      | Description                                                       |
-| ------------- | ----------------------------------------------------------------- |
-| `GET /`       | Built-in virtual keyboard UI                                      |
-| `GET /ws`     | WebSocket upgrade                                                 |
-| `GET /config` | `{"layout":"qwertz","x":0.0,"y":0.0,"scale":1.0}` — consumed by the built-in UI |
+| Endpoint | Description |
+| --- | --- |
+| `GET /` | the page with the keyboard |
+| `GET /ws` | the WebSocket |
+| `GET /config` | the overlay for the page, `{"layout":"qwertz","x":0.0,"y":0.0,"scale":1.0,"height":null}` |
 
 ---
 
 ## Privacy mode
 
-When `--class` and/or `--title` are given, evglow connects to the Hyprland IPC socket and monitors focus changes. The filter is an **AND**: both conditions must match for the window to be considered allowed.
+With `--class` or `--title` evglow reads the focused window from Hyprland. With both, both have to match. A pattern is a **regular expression**, as in the window rules of Hyprland, and matches any part of the text, so `Counter-Strike 2` is enough.
 
-### Pattern matching
+While the focused window does not match:
 
-Patterns are **regular expressions** using the same syntax Hyprland uses for its window rules (Rust `regex` crate — RE2-compatible). The pattern is matched against the full class/title string; wrap in `.*` if you want substring behaviour, or use a plain string like `Counter-Strike 2` which matches as a literal substring by default.
+- every viewer receives `{"type":"privacy"}` and shows no key
+- no stroke reaches a viewer, and none is stored
 
-| Flag              | Meaning                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| `--class PATTERN` | Window class must match regex `PATTERN` (Hyprland rule syntax) |
-| `--title PATTERN` | Window title must match regex `PATTERN` (Hyprland rule syntax) |
+When it matches again, every viewer receives an empty snapshot and then every stroke.
 
-When the active window stops matching:
-
-- All currently held key state is cleared server-side
-- A `{"type":"privacy"}` message is broadcast to all clients
-- Key events are dropped silently until the allowed window regains focus
-
-When focus returns:
-
-- A `{"type":"snapshot","keys":[]}` is broadcast
-- Key events resume normally
-
-If Hyprland IPC is unavailable (wrong compositor or no `HYPRLAND_INSTANCE_SIGNATURE` in env), filtering is silently disabled and all keys are broadcast.
+After an error of the connection evglow connects again and reads the focused window anew. In a session without Hyprland, where `HYPRLAND_INSTANCE_SIGNATURE` is not set, the filter is off, every key is broadcast, and the log states it.
 
 ---
 
@@ -277,7 +264,7 @@ If Hyprland IPC is unavailable (wrong compositor or no `HYPRLAND_INSTANCE_SIGNAT
 | `--layout` | Description                                                                     |
 | ---------- | ------------------------------------------------------------------------------- |
 | `qwerty`   | Standard US QWERTY                                                              |
-| `qwertz`   | German QWERTZ — Y↔Z swapped, umlauts (Ö Ä Ü ß), extra ISO `<` key (`KEY_102ND`) |
+| `qwertz`   | German QWERTZ without function keys: Y and Z swapped, Ö Ä Ü ß and the key `<` (`KEY_102ND`) |
 
 The layout only affects which label is shown on each key in the built-in UI. The evdev key codes in the WebSocket stream are always physical-position based (`KEY_Y` is always the physical Y position regardless of layout).
 
@@ -285,34 +272,11 @@ The layout only affects which label is shown on each key in the built-in UI. The
 
 ## Architecture
 
-```
-main.rs
-├── evdev reader threads     one OS thread per device, blocking fetch_events()
-│                            drops events while muted (privacy mode)
-├── Hyprland monitor thread  connects to .socket2.sock, watches activewindow events
-│                            calls set_muted() on focus changes
-├── AppState
-│   ├── keys: Mutex<HashSet> currently held keys
-│   ├── tx: broadcast::Sender<String>  fan-out channel to all WS clients
-│   ├── layout: String
-│   └── muted: AtomicBool
-└── axum HTTP server (tokio)
-    ├── GET /        serve embedded index.html
-    ├── GET /config  serve layout JSON
-    └── GET /ws      WebSocket — snapshot on connect, then stream from tx
-```
-
-Each WebSocket client subscribes to the `broadcast` channel. The evdev threads push serialised JSON into the channel; axum tasks forward it to connected clients. No polling, no timers.
-
-```
-nix/
-├── package.nix   callPackage-able derivation (crane build)
-└── module.nix    NixOS module — generates config file, wraps binary
-```
+The crates below `crates/evglow` follow `docs/ARCHITECTURE.md`: `core` contains the keys, the keyboard, the devices, the windows and the overlay, `application` the use cases and their ports, `infrastructure` an adapter for evdev, Hyprland, axum, tokio, tracing, TOML and regular expressions, and `presentation/command_line` the program. The book of every crate is under its `docs`.
 
 ---
 
-## NixOS / CymenixOS integration
+## NixOS
 
 Import the module in your flake:
 
@@ -327,17 +291,16 @@ Import the module in your flake:
         {
           services.evglow = {
             enable = true;
-            user   = "clemens";
+            user   = "alice";
             layout = "qwertz";
 
             deviceNames = [ "xremap" ];
 
-            # Privacy mode — only show keys in CS2 (requires Hyprland)
+            # Show keys only in CS2 (requires Hyprland)
             class = "gamescope";
             title = "Counter-Strike 2";
 
-            # OBS overlay positioning — size the source to the full scene,
-            # position at 0/0, and control placement here instead.
+            # The position in a source as large as the scene of OBS
             x     = 0.0;
             y     = 900.0;
             scale = 3.0;
@@ -351,31 +314,27 @@ Import the module in your flake:
 
 The module:
 
-1. Generates `/nix/store/…-evglow.toml` from your options
-2. Wraps the binary so it always loads that config (`evglow --config /nix/store/…`)
-3. Adds the wrapped binary to `environment.systemPackages`
+1. Writes the config from your options
+2. Wraps the binary so it always loads that config with `--config`
+3. Adds the wrapped program and `evglow-restart` to `environment.systemPackages`
 4. Adds `user` to the `input` group
 
-Then in `hyprland.conf` — no systemd required:
+Then in `hyprland.conf`:
 
 ```
 exec-once = evglow
 ```
 
-Because the binary is pre-configured by the module, no extra flags are needed. Any CLI flag you pass still overrides the baked-in config.
+A flag on the command line still wins over the config of the module.
 
 ---
 
 ## Development
 
 ```bash
-nix develop          # enters shell with rust-analyzer, cargo-watch, evtest, websocat
-cargo watch -x run   # rebuild and restart on file changes
-evtest               # inspect raw evdev events for any device
-websocat ws://127.0.0.1:7331/ws   # watch the raw WebSocket stream
+nix develop
+cargo run -- --list-devices
+moon ci --downstream deep --include-relations   # the gate
 ```
 
-```bash
-nix flake check      # runs cargo fmt + clippy
-nix build            # production build (symbols stripped)
-```
+`CLAUDE.md` and the documents in `docs` state the rules of the repository. The tests of `device_hub/evdev` create virtual devices and need `/dev/uinput`, so the pure checks of that crate do not run in the sandbox of Nix.

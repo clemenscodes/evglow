@@ -1,0 +1,10 @@
+$schema: '../../../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_infrastructure_pattern_regular_expression'
+language: 'rust'
+stack: 'systems'
+layer: 'library'
+tags: ['crate', 'evglow', 'infrastructure']
+
+dependsOn:
+  - 'evglow_core_window'

@@ -1,0 +1,20 @@
+[package]
+name = "evglow_infrastructure_keyboard_channel_tokio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+domain_driven_design_core.workspace = true
+evglow_application.workspace = true
+evglow_core_keyboard.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+evglow_core_key = { workspace = true, features = ["fixture"] }

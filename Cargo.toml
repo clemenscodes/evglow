@@ -1,20 +1,68 @@
-[package]
-name = "evglow"
-version = "0.1.0"
-edition = "2021"
+[workspace]
+resolver = "3"
+members = [
+  "gates",
+  "crates/evglow/core/key",
+  "crates/evglow/core/keyboard",
+  "crates/evglow/core/device",
+  "crates/evglow/core/window",
+  "crates/evglow/core/overlay",
+  "crates/evglow/application",
+  "crates/evglow/infrastructure/device_hub/evdev",
+  "crates/evglow/infrastructure/journal/tracing_subscriber",
+  "crates/evglow/infrastructure/keyboard_channel/tokio",
+  "crates/evglow/infrastructure/pattern/regular_expression",
+  "crates/evglow/infrastructure/pause/tokio",
+  "crates/evglow/infrastructure/request_listener/axum",
+  "crates/evglow/infrastructure/setting_repository/toml",
+  "crates/evglow/infrastructure/window_focus/hyprland",
+  "crates/evglow/presentation/command_line",
+]
 
-[package.metadata.crane]
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+
+[workspace.metadata.crane]
 name = "evglow"
 
-[dependencies]
-evdev = "0.13.1"
-tokio = { version = "1", features = ["full"] }
-axum = { version = "0.7", features = ["ws"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-clap = { version = "4", features = ["derive"] }
-toml = "0.8"
-regex = "1"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-tracing-appender = "0.2"
+[workspace.dependencies]
+rust_harness_gates = { git = "https://github.com/clemenscodes/rust-harness-gates" }
+domain_driven_design_infrastructure_repository_memory = { git = "https://github.com/clemenscodes/ddd" }
+domain_driven_design_core = { git = "https://github.com/clemenscodes/ddd" }
+clap ={ version = "=4.6.6", features = ["derive", "env", "string"] }
+tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
+evdev = { version = "=0.13.2", features = ["tokio"] }
+futures = "=0.3.34"
+regex = "=1.13.2"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tokio-tungstenite = "=0.29.0"
+toml = "=1.2.3"
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
+evglow_core_key = { path = "crates/evglow/core/key" }
+evglow_core_keyboard = { path = "crates/evglow/core/keyboard" }
+evglow_core_device = { path = "crates/evglow/core/device" }
+evglow_core_window = { path = "crates/evglow/core/window" }
+evglow_core_overlay = { path = "crates/evglow/core/overlay" }
+evglow_application = { path = "crates/evglow/application" }
+evglow_infrastructure_device_hub_evdev = { path = "crates/evglow/infrastructure/device_hub/evdev" }
+evglow_infrastructure_journal_tracing_subscriber = { path = "crates/evglow/infrastructure/journal/tracing_subscriber" }
+evglow_infrastructure_keyboard_channel_tokio = { path = "crates/evglow/infrastructure/keyboard_channel/tokio" }
+evglow_infrastructure_pattern_regular_expression = { path = "crates/evglow/infrastructure/pattern/regular_expression" }
+evglow_infrastructure_pause_tokio = { path = "crates/evglow/infrastructure/pause/tokio" }
+evglow_infrastructure_request_listener_axum = { path = "crates/evglow/infrastructure/request_listener/axum" }
+evglow_infrastructure_setting_repository_toml = { path = "crates/evglow/infrastructure/setting_repository/toml" }
+evglow_infrastructure_window_focus_hyprland = { path = "crates/evglow/infrastructure/window_focus/hyprland" }
+
+[profile.release]
+codegen-units = 1

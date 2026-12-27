@@ -1,0 +1,11 @@
+class = "gamescope"
+device-names = ["xremap"]
+device-paths = ["/dev/input/event4"]
+height = 300
+layout = "qwertz"
+log = "/tmp/evglow.log"
+port = 7331
+scale = 3.0
+title = "Counter-Strike 2"
+x = 0.0
+y = 1860.0

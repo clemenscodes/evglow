@@ -1,0 +1,26 @@
+$schema: '../../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_presentation_command_line'
+language: 'rust'
+stack: 'systems'
+layer: 'application'
+tags: ['crate', 'evglow', 'presentation']
+
+dependsOn:
+  - 'evglow_application'
+  - 'evglow_infrastructure_device_hub_evdev'
+  - 'evglow_infrastructure_journal_tracing_subscriber'
+  - 'evglow_infrastructure_keyboard_channel_tokio'
+  - 'evglow_infrastructure_pattern_regular_expression'
+  - 'evglow_infrastructure_pause_tokio'
+  - 'evglow_infrastructure_request_listener_axum'
+  - 'evglow_infrastructure_setting_repository_toml'
+  - 'evglow_infrastructure_window_focus_hyprland'
+
+tasks:
+  cargo/crate:
+    command: 'cargo test --release --locked --tests --package $project'
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: '${NATIVE_TEST_RUNNER}'
+    options:
+      mergeArgs: 'replace'

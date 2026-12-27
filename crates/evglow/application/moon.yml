@@ -1,0 +1,14 @@
+$schema: '../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_application'
+language: 'rust'
+stack: 'systems'
+layer: 'library'
+tags: ['crate', 'evglow', 'application']
+
+dependsOn:
+  - 'evglow_core_key'
+  - 'evglow_core_keyboard'
+  - 'evglow_core_device'
+  - 'evglow_core_window'
+  - 'evglow_core_overlay'

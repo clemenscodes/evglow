@@ -1,0 +1,27 @@
+$schema: '../../../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_infrastructure_request_listener_axum'
+language: 'rust'
+stack: 'systems'
+layer: 'library'
+tags: ['crate', 'evglow', 'infrastructure']
+
+dependsOn:
+  - 'evglow_application'
+  - 'evglow_core_key'
+  - 'evglow_core_keyboard'
+  - 'evglow_core_overlay'
+  - id: 'evglow_infrastructure_keyboard_channel_tokio'
+    scope: 'development'
+
+tasks:
+  sources:
+    inputs:
+      - 'assets/**/*'
+
+  cargo/crate:
+    command: 'cargo test --release --locked --tests --package $project'
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: '${NATIVE_TEST_RUNNER}'
+    options:
+      mergeArgs: 'replace'

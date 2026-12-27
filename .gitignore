@@ -1,3 +1,4 @@
-target
-.direnv
-result
+/target
+/result*
+/.direnv
+/.moon/cache

@@ -1,0 +1,19 @@
+[languages]
+axum = [
+  "axum", "extract", "ws", "Html", "Message", "Response", "Router", "State", "WebSocket",
+  "WebSocketUpgrade", "on_upgrade", "response", "route", "routing", "serve", "with_state",
+]
+evdev = [
+  "AttributeSet", "BTN_TRIGGER_HAPPY40", "Device", "EventStream", "EventSummary", "InputEvent", "KEY_A",
+  "KEY_SPACE", "KeyCode", "VirtualDevice", "destructure", "device", "emit", "enumerate_dev_nodes_blocking",
+  "evdev", "into_event_stream", "next_event", "supported_keys", "uinput", "with_keys",
+]
+futures = ["join3", "join_all"]
+regex = ["is_match"]
+serde = ["tag"]
+tokio-tungstenite = ["Close", "Message", "connect_async", "tokio_tungstenite", "tungstenite"]
+tracing = ["dispatcher", "info", "level_filters", "LevelFilter", "target", "tracing", "warn", "with_default"]
+tracing-subscriber = [
+  "EnvFilter", "SubscriberExt", "from_env_lossy", "registry", "tracing_subscriber", "with_ansi",
+  "with_default_directive", "with_writer",
+]

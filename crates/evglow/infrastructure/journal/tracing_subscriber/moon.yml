@@ -1,0 +1,18 @@
+$schema: '../../../../../.moon/cache/schemas/project.json'
+
+id: 'evglow_infrastructure_journal_tracing_subscriber'
+language: 'rust'
+stack: 'systems'
+layer: 'library'
+tags: ['crate', 'evglow', 'infrastructure']
+
+dependsOn:
+  - 'evglow_application'
+
+tasks:
+  cargo/crate:
+    command: 'cargo test --release --locked --tests --package $project'
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: '${NATIVE_TEST_RUNNER}'
+    options:
+      mergeArgs: 'replace'
