@@ -13,7 +13,6 @@
 /// HTTP GET /       → built-in virtual keyboard UI
 /// HTTP GET /ws     → WebSocket upgrade endpoint
 /// HTTP GET /config → {"layout":"qwertz"} — consumed by the built-in UI
-
 use std::{
     collections::HashSet,
     io::{BufRead, BufReader, Read, Write},
@@ -96,7 +95,7 @@ fn load_config(path: &str) -> FileConfig {
 #[derive(Parser)]
 #[command(
     name = "evglow",
-    about = "Broadcast live key-press state from the Linux kernel to the browser",
+    about = "Broadcast live key-press state from the Linux kernel to the browser"
 )]
 struct Args {
     /// Path to a TOML config file. CLI flags take precedence over file values.
@@ -168,9 +167,15 @@ struct Args {
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum KeyEvent {
-    Snapshot { keys: Vec<String> },
-    Press { key: String },
-    Release { key: String },
+    Snapshot {
+        keys: Vec<String>,
+    },
+    Press {
+        key: String,
+    },
+    Release {
+        key: String,
+    },
     /// Sensitive window focused — clients should clear key display.
     Privacy,
 }
@@ -195,7 +200,7 @@ struct AppState {
 // ---------------------------------------------------------------------------
 
 fn list_all_devices() {
-    println!("{:<28} {:<40} {}", "PATH", "NAME", "PHYSICAL PATH");
+    println!("{:<28} {:<40} PHYSICAL PATH", "PATH", "NAME");
     println!("{}", "-".repeat(85));
     for (path, device) in evdev::enumerate() {
         let name = device.name().unwrap_or("<unknown>");
@@ -299,8 +304,14 @@ fn is_allowed(
     class_filter: &Option<Regex>,
     title_filter: &Option<Regex>,
 ) -> bool {
-    let class_ok = class_filter.as_ref().map(|r| r.is_match(class)).unwrap_or(true);
-    let title_ok = title_filter.as_ref().map(|r| r.is_match(title)).unwrap_or(true);
+    let class_ok = class_filter
+        .as_ref()
+        .map(|r| r.is_match(class))
+        .unwrap_or(true);
+    let title_ok = title_filter
+        .as_ref()
+        .map(|r| r.is_match(title))
+        .unwrap_or(true);
     class_ok && title_ok
 }
 
@@ -328,7 +339,10 @@ fn spawn_focus_monitor(
     }
     thread::spawn(move || {
         if let Some((class, title)) = query_active_window() {
-            set_muted(&state, !is_allowed(&class, &title, &class_filter, &title_filter));
+            set_muted(
+                &state,
+                !is_allowed(&class, &title, &class_filter, &title_filter),
+            );
         }
         loop {
             let Some(path) = hyprland_socket(".socket2.sock") else {
@@ -338,7 +352,7 @@ fn spawn_focus_monitor(
             };
             match UnixStream::connect(&path) {
                 Ok(stream) => {
-                    for line in BufReader::new(stream).lines().flatten() {
+                    for line in BufReader::new(stream).lines().map_while(Result::ok) {
                         if let Some(("activewindow", data)) = line.split_once(">>") {
                             let (class, title) = data.split_once(',').unwrap_or((data, ""));
                             set_muted(
@@ -420,10 +434,7 @@ async fn serve_config(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     }))
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<Arc<AppState>>,
-) -> impl IntoResponse {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<Arc<AppState>>) -> impl IntoResponse {
     ws.on_upgrade(move |socket| handle_socket(socket, state))
 }
 
@@ -461,8 +472,7 @@ async fn handle_socket(mut socket: WebSocket, state: Arc<AppState>) {
 fn init_tracing(log_path: Option<&str>) -> Option<tracing_appender::non_blocking::WorkerGuard> {
     use tracing_subscriber::{fmt, layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
 
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
 
     match log_path {
         None => {
@@ -475,7 +485,9 @@ fn init_tracing(log_path: Option<&str>) -> Option<tracing_appender::non_blocking
         Some(path) => {
             let log_path = std::path::Path::new(path);
             let log_dir = log_path.parent().unwrap_or(std::path::Path::new("."));
-            let log_file = log_path.file_name().unwrap_or(std::ffi::OsStr::new("evglow.log"));
+            let log_file = log_path
+                .file_name()
+                .unwrap_or(std::ffi::OsStr::new("evglow.log"));
             if let Err(error) = std::fs::create_dir_all(log_dir) {
                 eprintln!("evglow: could not create log directory {log_dir:?}: {error}");
             }
@@ -507,17 +519,28 @@ async fn main() {
     // Load config file, then merge — CLI flags take precedence.
     let file = args.config.as_deref().map(load_config).unwrap_or_default();
 
-    let port         = args.port.or(file.port).unwrap_or(7331);
-    let layout       = args.layout.or(file.layout).unwrap_or_else(|| "qwerty".into());
-    let device_paths = if args.device_path.is_empty() { file.device_paths } else { args.device_path };
-    let device_names = if args.device_name.is_empty() { file.device_names } else { args.device_name };
-    let class_pat    = args.class_filter.or(file.class);
-    let title_pat    = args.title_filter.or(file.title);
-    let x            = args.x.or(file.x).unwrap_or(0.0);
-    let y            = args.y.or(file.y).unwrap_or(0.0);
-    let scale        = args.scale.or(file.scale).unwrap_or(1.0);
-    let height       = args.height.or(file.height);
-    let log_path     = args.log.or(file.log);
+    let port = args.port.or(file.port).unwrap_or(7331);
+    let layout = args
+        .layout
+        .or(file.layout)
+        .unwrap_or_else(|| "qwerty".into());
+    let device_paths = if args.device_path.is_empty() {
+        file.device_paths
+    } else {
+        args.device_path
+    };
+    let device_names = if args.device_name.is_empty() {
+        file.device_names
+    } else {
+        args.device_name
+    };
+    let class_pat = args.class_filter.or(file.class);
+    let title_pat = args.title_filter.or(file.title);
+    let x = args.x.or(file.x).unwrap_or(0.0);
+    let y = args.y.or(file.y).unwrap_or(0.0);
+    let scale = args.scale.or(file.scale).unwrap_or(1.0);
+    let height = args.height.or(file.height);
+    let log_path = args.log.or(file.log);
 
     // Initialise tracing. If a log file is configured, tee output there too.
     let _log_guard = init_tracing(log_path.as_deref());
@@ -541,12 +564,24 @@ async fn main() {
     info!("config: x             = {}", x);
     info!("config: y             = {}", y);
     info!("config: scale         = {}", scale);
-    info!("config: height        = {}", height.map_or("(unset)".into(), |h| format!("{}px", h)));
+    info!(
+        "config: height        = {}",
+        height.map_or("(unset)".into(), |h| format!("{}px", h))
+    );
     info!("config: device-paths  = {:?}", device_paths);
     info!("config: device-names  = {:?}", device_names);
-    info!("config: class-filter  = {}", class_pat.as_deref().unwrap_or("(unset)"));
-    info!("config: title-filter  = {}", title_pat.as_deref().unwrap_or("(unset)"));
-    info!("config: log           = {}", log_path.as_deref().unwrap_or("(stderr only)"));
+    info!(
+        "config: class-filter  = {}",
+        class_pat.as_deref().unwrap_or("(unset)")
+    );
+    info!(
+        "config: title-filter  = {}",
+        title_pat.as_deref().unwrap_or("(unset)")
+    );
+    info!(
+        "config: log           = {}",
+        log_path.as_deref().unwrap_or("(stderr only)")
+    );
 
     let devices = open_devices(&device_paths, &device_names);
     if devices.is_empty() {
