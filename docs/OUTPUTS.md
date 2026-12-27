@@ -12,7 +12,6 @@ that do not state the same thing. A row whose name contains `<crate>` is a row f
 | `module` | check | the module of NixOS on a host, and the program with its config |
 | `evglow` | package | the program `evglow` |
 | `default` | package | the package `evglow` |
-| `gates` | package | the program that judges the tree, the coverage and the message of a commit |
 | `default` | shell | the dev shell `evglow` |
 | `evglow` | module | the module of NixOS with the options `services.evglow` |
 | `default` | module | the module `evglow` |

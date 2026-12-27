@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-  "gates",
   "crates/evglow/core/key",
   "crates/evglow/core/keyboard",
   "crates/evglow/core/device",
@@ -34,7 +33,6 @@ unsafe_code = "forbid"
 name = "evglow"
 
 [workspace.dependencies]
-rust_harness_gates = { git = "https://github.com/clemenscodes/rust-harness-gates" }
 domain_driven_design_infrastructure_repository_memory = { git = "https://github.com/clemenscodes/ddd" }
 domain_driven_design_core = { git = "https://github.com/clemenscodes/ddd" }
 clap ={ version = "=4.6.6", features = ["derive", "env", "string"] }

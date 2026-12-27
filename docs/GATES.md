@@ -28,10 +28,9 @@ revision with its base, which takes the whole history.
 ## Where the gates come from
 
 No gate lives in this repository. The repository `rust-harness-gates` contains them, as rules and
-words in data files and one program that reads them, and every project links it through Cargo: the
-crate `gates` at the root only calls them and depends on `rust_harness_gates`. `Cargo.lock` pins
-the commit, `nix/flake/packages/gates` builds the program from that commit, and the dev shell puts it
-on `PATH` as `gates`:
+words in data files and one program that reads them, and it is the input `rust-harness-gates` of the
+flake. `flake.lock` pins the commit, and the dev shell puts the program on `PATH` as `gates`. No
+crate, no member and no directory of this repository belongs to the gates:
 
 | Command | What it does |
 |---|---|
@@ -40,10 +39,10 @@ on `PATH` as `gates`:
 | `gates coverage <crate>` | runs the tests of the crate and judges the regions they reach, with every further argument passed to cargo |
 | `gates commit <file>` | judges the message of a commit |
 
-`cargo update --package rust_harness_gates` takes the newest gates. A rule that is wrong is changed
+`nix flake update rust-harness-gates` takes the newest gates. A rule that is wrong is changed
 in `rust-harness-gates`, for every project at once, and never circumvented here.
 
-`gates/setting.toml` contains what only this repository needs, and the owner decides each entry:
+`gates.toml` at the root contains what only this repository needs, and the owner decides each entry:
 
 ```toml
 nouns = ["posting"]
@@ -180,15 +179,16 @@ depend on `domain_driven_design_infrastructure_repository_memory`.
 | `unsafe-code` | `unsafe`, the lint `unsafe_code` set in the manifest of a crate, and a workspace manifest that does not forbid it |
 | `language` | an identifier not made, without a gap, of whole terms of its languages: its own `vocabulary.toml`, those of the crates it depends on, linked crates included, the foreign crates its manifest names, and Rust; an identifier with letters outside ASCII. A name the code declares, a binding, a field or an item, passes only on terms; a name a foreign language lists may be used but not declared again, so a parameter `runtime` needs the term `Runtime` |
 | `ubiquitous-language` | a book `docs/UBIQUITOUS_LANGUAGE.md` that differs from what `gates book` prints from the `vocabulary.toml` |
-| `participle` | a term whose head, its last word, is a participle; a noun of a product that ends in -ing or -ed, such as `Posting`, joins `nouns` in `gates/setting.toml` |
+| `participle` | a term whose head, its last word, is a participle; a noun of a product that ends in -ing or -ed, such as `Posting`, joins `nouns` in `gates.toml` |
 | `unused-term` | a term no package name and no identifier of production code spells |
+| `embedding` | a file outside `src` that a source embeds with `include_str!` or its like and that the `nix/default.nix` of the crate names neither in `compilationPaths` nor, where only a test embeds it, in `testPaths`; Cargo finds such a file and the build of Nix does not |
 | `sibling` | sibling directories, crates or modules whose names begin with the same word, but for the families directly under `crates` |
 | `verb` | a function named for a thing whose body is no getter |
 | `word` | in every file of the tree but the foreign schemas in `.taplo`, a text or a name that contains a word that is wrong in every technical text, and in Rust, Nix and shell a name, the names of tests included, that contains a word `docs/STYLE.md` refuses |
 | `error` | a type named `Error`, `use crate::Error`, a text field such as `reason` in an error, an opaque `Box<dyn Error>`, a text made from an error and stored |
 | `signature` | an `as` cast outside `From` or `TryFrom`, a function that returns a `Result` and is not named `try_`, a numeric literal with a suffix or underscores, lower-case hexadecimal |
 | `interface` | a glob import, a `pub use` past its own child, a `pub use` of another crate's item, a second publication of what a child published |
-| `test` | a source that starts a program or names a library behind infrastructure in a crate that is not end-to-end, a test attribute anywhere but in front of the module `tests` at the bottom, a file under `tests` outside `tests/assets` and the suites a profile of `.config/nextest.toml` selects by `binary(~<suite>)`, a decision inside a `src/main.rs`, a module that reaches the `tests` of the crate root, the feature `fixture` enabled outside `[dev-dependencies]` |
+| `test` | a source that starts a program or names a library behind infrastructure in a crate that is not end-to-end, a test attribute anywhere but in front of the module `tests` at the bottom, a file under `tests` outside `tests/assets` and the suites a profile of `.config/nextest.toml` selects by `binary(~<suite>)`, a decision inside the entry of a program, its `src/main.rs` or the `src/lib.rs` of a `cdylib`, a module that reaches the `tests` of the crate root, the feature `fixture` enabled outside `[dev-dependencies]` |
 | `layer` | a type whose `type Layer` is not the layer its path gives, a tag of moon that is not that layer, and a production dependency that points outward |
 | `adapter` | a production dependency on an adapter from a crate that is neither an adapter nor a program |
 | `dependencies` | a member of the workspace that is no crate, a crate that is no member, a crate without a `moon.yml`, a `dependsOn` that does not name exactly the path dependencies of its `Cargo.toml` with their scope |
@@ -202,7 +202,7 @@ The tasks of a crate refuse the rest:
 | Task | What it refuses |
 |---|---|
 | `<crate>:cargo/crate` | a crate that does not build, and a test of it that fails |
-| `<crate>:cargo/coverage` | a region of production code under the `src` of the crate that no test reaches; `src/main.rs` and the test module are not judged |
+| `<crate>:cargo/coverage` | a region of production code under the `src` of the crate that no test reaches; `src/main.rs`, the `src/lib.rs` of a `cdylib` and the test module are not judged |
 | `<crate>:cargo/compilation/<target>` | for a crate whose `nix/default.nix` names the attribute `compilationTargets`, a crate that does not compile for that target |
 
 Every rule has a case that breaks it in the tests of `rust-harness-gates`, with the finding it prints.

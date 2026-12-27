@@ -53,8 +53,8 @@ crate `ledger_core_account`. A technology knows no product.
 The family `domain_driven_design` is shared by every project, so it lives in the repository `ddd`, and
 the root `Cargo.toml` links its crates from there: `domain_driven_design_core` and
 `domain_driven_design_infrastructure_repository_memory`. They bring their own `vocabulary.toml`. The gates
-live in the repository `rust-harness-gates`, as `docs/GATES.md` states, and the crate `gates` at the
-root links them.
+live in the repository `rust-harness-gates`, an input of the flake, as `docs/GATES.md` states. Every
+member of the workspace is a crate under `crates`.
 
 ## The shape of every family
 
@@ -74,10 +74,11 @@ Every family of crates has the same shape:
 - **`infrastructure` contains the adapters**, each a crate beneath the directory named for the port it fills,
   `infrastructure/<port>/<tool>`.
 - **`presentation` contains the programs**, each running the application in one setting. A presentation
-  is always a program and a library is never a presentation. A library that serves a program, such
-  as a composition of ports, is an adapter. No presentation reaches another presentation, and a
-  presentation reaches the application of its family and the adapters it composes, never a crate of
-  the core.
+  is always a program and a library is never a presentation. A crate whose only `crate-type` is
+  `cdylib` is a program too: a foreign program loads it and enters it, such as a layer of Vulkan.
+  A library that serves a program, such as a composition of ports, is an adapter. No presentation
+  reaches another presentation, and a presentation reaches the application of its family and the
+  adapters it composes, never a crate of the core.
 - **A port takes care of one concept of the domain**, with as many methods as that concept needs.
 
 The layer of a crate follows from its path alone: below `core` the domain, below `application` the
@@ -110,7 +111,7 @@ No crate outside an adapter names a technology. A second tool for the same port 
 beside the first, and no caller changes.
 
 The async runtime is the one exception, because everything asynchronous builds on it. It appears
-only in adapters and in the `main` that composes a program. The domain and the application know only
+only in adapters and in the entry that composes a program. The domain and the application know only
 `Future`.
 
 ## Ports and adapters
