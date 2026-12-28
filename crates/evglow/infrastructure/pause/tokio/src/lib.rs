@@ -1,7 +1,7 @@
 use core::time::Duration;
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evglow_application::port::pause;
 use tokio::time::sleep;
 
@@ -41,10 +41,10 @@ mod tests {
     fn a_pause_ends_after_its_interval() {
         let runtime = Builder::new_current_thread().enable_time().build().unwrap();
         let interval = Duration::from_millis(5);
-        let start_instant = Instant::now();
+        let instant = Instant::now();
 
         runtime.block_on(Pause::from(()).await_interval(interval));
 
-        assert!(start_instant.elapsed() >= interval);
+        assert!(instant.elapsed() >= interval);
     }
 }

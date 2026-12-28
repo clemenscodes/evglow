@@ -4,9 +4,9 @@ mod error;
 pub use error::SettingRepositoryError;
 
 use document::SettingDocument;
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evglow_application::port::setting_repository;
 use evglow_application::setting::Setting;
 use std::fs::read_to_string;

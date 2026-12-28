@@ -3,10 +3,10 @@ mod error;
 pub use error::DecimalError;
 
 use core::cmp::Ordering;
+use core::fmt;
 use core::hash::{Hash, Hasher};
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
-use std::fmt;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, Copy, Default)]
 pub struct Decimal {
@@ -70,7 +70,10 @@ impl fmt::Display for Decimal {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
+    use alloc::string::ToString;
     use std::collections::HashSet;
 
     #[test]

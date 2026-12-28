@@ -251,9 +251,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "domain_driven_design_core"
-version = "0.4.0"
-source = "git+https://github.com/clemenscodes/ddd#41c0aa2c884363eff33aede405b8322a3dd67767"
+name = "domain_driven_design_application"
+version = "0.5.0"
+source = "git+https://github.com/clemenscodes/ddd#1a4b6417288a24ff3619f5c4e35027a26b27c392"
 
 [[package]]
 name = "equivalent"
@@ -278,7 +278,7 @@ dependencies = [
 name = "evglow_application"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_core_device",
  "evglow_core_key",
  "evglow_core_keyboard",
@@ -291,21 +291,21 @@ dependencies = [
 name = "evglow_core_device"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
 ]
 
 [[package]]
 name = "evglow_core_key"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
 ]
 
 [[package]]
 name = "evglow_core_keyboard"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_core_key",
 ]
 
@@ -313,25 +313,32 @@ dependencies = [
 name = "evglow_core_overlay"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
 ]
 
 [[package]]
 name = "evglow_core_window"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
+]
+
+[[package]]
+name = "evglow_infrastructure_concurrency_futures"
+version = "0.0.0"
+dependencies = [
+ "domain_driven_design_application",
+ "evglow_application",
+ "futures",
 ]
 
 [[package]]
 name = "evglow_infrastructure_device_hub_evdev"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evdev",
  "evglow_application",
- "evglow_core_device",
- "evglow_core_key",
  "tokio",
 ]
 
@@ -339,7 +346,7 @@ dependencies = [
 name = "evglow_infrastructure_journal_tracing_subscriber"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
  "tracing",
  "tracing-subscriber",
@@ -349,10 +356,8 @@ dependencies = [
 name = "evglow_infrastructure_keyboard_channel_tokio"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
- "evglow_core_key",
- "evglow_core_keyboard",
  "tokio",
 ]
 
@@ -360,8 +365,8 @@ dependencies = [
 name = "evglow_infrastructure_pattern_regular_expression"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
- "evglow_core_window",
+ "domain_driven_design_application",
+ "evglow_application",
  "regex",
 ]
 
@@ -369,7 +374,7 @@ dependencies = [
 name = "evglow_infrastructure_pause_tokio"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
  "tokio",
 ]
@@ -379,11 +384,8 @@ name = "evglow_infrastructure_request_listener_axum"
 version = "0.0.0"
 dependencies = [
  "axum",
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
- "evglow_core_key",
- "evglow_core_keyboard",
- "evglow_core_overlay",
  "evglow_infrastructure_keyboard_channel_tokio",
  "futures",
  "serde",
@@ -397,7 +399,7 @@ dependencies = [
 name = "evglow_infrastructure_setting_repository_toml"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
  "serde",
  "toml",
@@ -407,9 +409,8 @@ dependencies = [
 name = "evglow_infrastructure_window_focus_hyprland"
 version = "0.0.0"
 dependencies = [
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
- "evglow_core_window",
  "futures",
  "serde",
  "serde_json",
@@ -421,8 +422,9 @@ name = "evglow_presentation_command_line"
 version = "0.0.0"
 dependencies = [
  "clap",
- "domain_driven_design_core",
+ "domain_driven_design_application",
  "evglow_application",
+ "evglow_infrastructure_concurrency_futures",
  "evglow_infrastructure_device_hub_evdev",
  "evglow_infrastructure_journal_tracing_subscriber",
  "evglow_infrastructure_keyboard_channel_tokio",

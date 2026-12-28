@@ -8,7 +8,6 @@ tags: ['crate', 'evglow', 'infrastructure']
 
 dependsOn:
   - 'evglow_application'
-  - 'evglow_core_window'
 
 tasks:
   cargo/crate:

@@ -1,7 +1,7 @@
 pub mod entry;
 pub mod severity;
 
-use domain_driven_design_core::port::DrivenPort;
+use domain_driven_design_application::port::DrivenPort;
 use entry::JournalEntry;
 
 pub trait Journal: DrivenPort + Send + Sync {
@@ -12,9 +12,9 @@ pub trait Journal: DrivenPort + Send + Sync {
 pub(crate) mod tests {
     pub(crate) mod fixture {
         use crate::port::journal::entry::JournalEntry;
-        use domain_driven_design_core::adapter::Adapter;
-        use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-        use domain_driven_design_core::port::{DrivenPort, Port};
+        use domain_driven_design_application::adapter::Adapter;
+        use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+        use domain_driven_design_application::port::{DrivenPort, Port};
         use std::sync::{Arc, Mutex};
 
         #[derive(Clone, Debug, Default)]

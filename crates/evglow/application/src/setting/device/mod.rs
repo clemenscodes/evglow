@@ -1,4 +1,4 @@
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use evglow_core_device::fragment::NameFragment;
 use evglow_core_device::path::DevicePath;
 use evglow_core_device::selection::DeviceSelection;

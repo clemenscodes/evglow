@@ -11,6 +11,6 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-domain_driven_design_core.workspace = true
-evglow_core_window.workspace = true
+domain_driven_design_application.workspace = true
+evglow_application.workspace = true
 regex.workspace = true

@@ -1,19 +1,61 @@
 [languages]
+rust = [
+  "all", "alloc", "and", "and_then", "any", "append", "Arc", "arg", "as_bytes", "as_deref",
+  "as_path", "as_ref", "as_slice", "assert", "assert_eq", "assert_ne", "btree_set", "BTreeSet",
+  "Cell", "cell", "cfg", "chain", "channel", "Clone", "clone", "cloned", "cmp", "collect",
+  "collections", "contains", "convert", "copied", "Copy", "core", "count", "create",
+  "create_dir_all", "Debug", "Default", "default", "derive", "Display", "display", "Drop", "drop",
+  "Duration", "empty", "ends_with", "enumerate", "env", "Eq", "eq", "Err", "ExitCode", "f64",
+  "feature", "ffi", "filter", "find", "first", "flat_map", "fmt", "fold", "format", "From",
+  "from", "from_iter", "from_millis", "from_str", "from_utf8", "FromIterator", "FromStr", "fs",
+  "get", "Hash", "hash", "HashSet", "include_str", "Infallible", "insert", "into", "into_iter",
+  "IntoIter", "IntoIterator", "io", "is_empty", "is_err", "is_ok", "is_some", "is_some_and",
+  "Item", "iter", "Iterator", "join", "len", "lock", "map", "map_err", "map_or", "matches", "new",
+  "next", "no_std", "None", "null", "Ok", "ok_or", "open", "OpenOptions", "Option", "or", "Ord",
+  "Ordering", "OsString", "parent", "parse", "partial_cmp", "PartialEq", "PartialOrd", "PathBuf",
+  "process", "push", "read_to_end", "read_to_string", "Receiver", "remove", "remove_dir_all",
+  "remove_file", "repeat", "Result", "Self", "send", "Sender", "SendError", "Some", "spawn",
+  "split", "split_once", "starts_with", "static", "std", "stderr", "stdout", "str", "String",
+  "string", "strip_prefix", "sync", "take", "temp_dir", "test", "thread", "time", "to_bits",
+  "to_lowercase", "to_owned", "to_path_buf", "to_string", "to_vec", "ToString", "trim",
+  "try_from", "try_send", "TryFrom", "unwrap", "unwrap_err", "unwrap_or", "var_os", "Vec", "vec",
+  "with", "Write", "write", "write_all", "writeln", "zip",
+]
+std = [
+  "accept", "bind", "BrokenPipe", "BufReader", "Builder", "connect", "current", "each_ref",
+  "elapsed", "Equal", "from_secs", "Future", "id", "Instant", "into_future", "Ipv4Addr",
+  "is_finite", "local_addr", "mpsc", "Mutex", "name", "NAN", "NEG_INFINITY", "net", "NotFound",
+  "now", "OutOfMemory", "read_exact", "recv", "rename", "sleep", "SocketAddr", "TcpListener",
+  "TcpStream", "total_cmp", "transpose", "UnixListener", "UnixStream", "UNSPECIFIED",
+]
 axum = [
-  "axum", "extract", "ws", "Html", "Message", "Response", "Router", "State", "WebSocket",
-  "WebSocketUpgrade", "on_upgrade", "response", "route", "routing", "serve", "with_state",
+  "axum", "extract", "Html", "on_upgrade", "Response", "response", "route", "routing", "serve",
+  "WebSocket", "WebSocketUpgrade", "with_state", "ws",
 ]
+clap = ["about", "clap", "help", "long", "Parser", "short"]
 evdev = [
-  "AttributeSet", "BTN_TRIGGER_HAPPY40", "Device", "EventStream", "EventSummary", "InputEvent", "KEY_A",
-  "KEY_SPACE", "KeyCode", "VirtualDevice", "destructure", "device", "emit", "enumerate_dev_nodes_blocking",
-  "evdev", "into_event_stream", "next_event", "supported_keys", "uinput", "with_keys",
+  "AttributeSet", "BTN_TRIGGER_HAPPY40", "build", "builder", "destructure", "emit",
+  "enumerate_dev_nodes_blocking", "evdev", "EventSummary", "InputEvent", "into_event_stream",
+  "KEY_A", "KEY_SPACE", "next_event", "supported_keys", "uinput", "VirtualDevice", "with_keys",
 ]
-futures = ["join3", "join_all"]
-regex = ["is_match"]
-serde = ["tag"]
-tokio-tungstenite = ["Close", "Message", "connect_async", "tokio_tungstenite", "tungstenite"]
-tracing = ["dispatcher", "info", "level_filters", "LevelFilter", "target", "tracing", "warn", "with_default"]
+futures = [
+  "block_on", "executor", "futures", "join_all", "oneshot", "SinkExt", "StreamExt",
+  "TryFutureExt",
+]
+serde = ["de", "Deserialize", "rename_all", "serde", "Serialize", "tag"]
+serde_json = ["from_slice", "json", "serde_json"]
+tokio = [
+  "AsyncBufReadExt", "AsyncReadExt", "AsyncWriteExt", "block_on", "blocking_recv", "build",
+  "Closed", "enable_all", "enable_io", "enable_time", "Handle", "Lagged", "new_current_thread",
+  "next_line", "oneshot", "RecvError", "runtime", "subscribe", "tokio", "yield_now",
+]
+tokio-tungstenite = ["Close", "connect_async", "tokio_tungstenite", "tungstenite"]
+toml = ["toml"]
+tracing = [
+  "dispatcher", "info", "level_filters", "LevelFilter", "target", "tracing", "warn",
+  "with_default",
+]
 tracing-subscriber = [
-  "EnvFilter", "SubscriberExt", "from_env_lossy", "registry", "tracing_subscriber", "with_ansi",
-  "with_default_directive", "with_writer",
+  "builder", "EnvFilter", "from_env_lossy", "registry", "SubscriberExt", "tracing_subscriber",
+  "with_ansi", "with_default_directive", "with_writer",
 ]

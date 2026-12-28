@@ -1,8 +1,8 @@
 use crate::error::HyprlandError;
 use crate::event_line::EventLine;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
 use evglow_application::port::window_focus;
-use evglow_core_window::Window;
+use evglow_application::port::window_focus::record::WindowRecord;
 use tokio::io::{AsyncBufReadExt, BufReader, Lines};
 use tokio::net::UnixStream;
 
@@ -18,7 +18,7 @@ impl Layer for WindowStream {
 impl window_focus::WindowStream for WindowStream {
     type ConnectionError = HyprlandError;
 
-    async fn try_read_window(&mut self) -> Result<Window, Self::ConnectionError> {
+    async fn try_read_window(&mut self) -> Result<WindowRecord, Self::ConnectionError> {
         loop {
             let maybe_text = self.lines.next_line().await?;
             let event_line = maybe_text

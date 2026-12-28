@@ -5,7 +5,7 @@ pub(crate) use error::ExchangeError;
 use crate::document::event::EventDocument;
 use axum::extract::ws::{Message, WebSocket};
 use core::convert::Infallible;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
 use evglow_application::port::keyboard_channel::{KeyboardChannel, Subscription};
 
 #[derive(Debug)]

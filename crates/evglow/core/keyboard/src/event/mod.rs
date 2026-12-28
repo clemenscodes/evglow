@@ -1,5 +1,5 @@
-use domain_driven_design_core::domain::DomainEvent;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
+use domain_driven_design_application::domain::DomainEvent;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
 use evglow_core_key::Key;
 use evglow_core_key::set::KeySet;
 

@@ -7,6 +7,7 @@ members = [
   "crates/evglow/core/window",
   "crates/evglow/core/overlay",
   "crates/evglow/application",
+  "crates/evglow/infrastructure/concurrency/futures",
   "crates/evglow/infrastructure/device_hub/evdev",
   "crates/evglow/infrastructure/journal/tracing_subscriber",
   "crates/evglow/infrastructure/keyboard_channel/tokio",
@@ -33,8 +34,7 @@ unsafe_code = "forbid"
 name = "evglow"
 
 [workspace.dependencies]
-domain_driven_design_infrastructure_repository_memory = { git = "https://github.com/clemenscodes/ddd" }
-domain_driven_design_core = { git = "https://github.com/clemenscodes/ddd" }
+domain_driven_design_application = { git = "https://github.com/clemenscodes/ddd" }
 clap ={ version = "=4.6.6", features = ["derive", "env", "string"] }
 tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
@@ -53,6 +53,7 @@ evglow_core_device = { path = "crates/evglow/core/device" }
 evglow_core_window = { path = "crates/evglow/core/window" }
 evglow_core_overlay = { path = "crates/evglow/core/overlay" }
 evglow_application = { path = "crates/evglow/application" }
+evglow_infrastructure_concurrency_futures = { path = "crates/evglow/infrastructure/concurrency/futures" }
 evglow_infrastructure_device_hub_evdev = { path = "crates/evglow/infrastructure/device_hub/evdev" }
 evglow_infrastructure_journal_tracing_subscriber = { path = "crates/evglow/infrastructure/journal/tracing_subscriber" }
 evglow_infrastructure_keyboard_channel_tokio = { path = "crates/evglow/infrastructure/keyboard_channel/tokio" }

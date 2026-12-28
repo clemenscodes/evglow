@@ -1,8 +1,9 @@
 use crate::Device;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::specification::{CandidateDecision, Specification};
-use domain_driven_design_core::value_object::ValueObject;
-use std::fmt;
+use alloc::string::String;
+use core::fmt;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::specification::{CandidateDecision, Specification};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NameFragment {
@@ -14,6 +15,12 @@ impl Layer for NameFragment {
 }
 
 impl ValueObject for NameFragment {}
+
+impl NameFragment {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
 
 impl Specification<Device> for NameFragment {
     fn decide_acceptance(&self, device: &Device) -> CandidateDecision {
@@ -43,6 +50,7 @@ mod tests {
     use crate::kind::DeviceKind;
     use crate::name::DeviceName;
     use crate::path::DevicePath;
+    use alloc::string::ToString;
 
     #[test]
     fn a_fragment_accepts_a_name_that_contains_it_in_any_case() {
@@ -69,5 +77,6 @@ mod tests {
         let text = name_fragment.to_string();
 
         assert_eq!(text, "xremap");
+        assert_eq!(name_fragment.text(), text);
     }
 }

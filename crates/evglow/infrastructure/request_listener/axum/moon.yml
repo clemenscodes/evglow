@@ -8,9 +8,6 @@ tags: ['crate', 'evglow', 'infrastructure']
 
 dependsOn:
   - 'evglow_application'
-  - 'evglow_core_key'
-  - 'evglow_core_keyboard'
-  - 'evglow_core_overlay'
   - id: 'evglow_infrastructure_keyboard_channel_tokio'
     scope: 'development'
 

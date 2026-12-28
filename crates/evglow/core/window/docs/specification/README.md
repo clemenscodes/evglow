@@ -1,4 +1,4 @@
 # The specification
 
-`WindowSpecification` accepts a window whose class and title both match. A pattern nobody set accepts
-every text.
+`WindowSpecification` accepts a window where neither its class nor its title is rejected. A text
+nobody set a pattern for counts as accepted.

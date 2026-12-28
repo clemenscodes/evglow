@@ -4,13 +4,14 @@ pub(crate) use error::ServiceError;
 
 use crate::arguments::Arguments;
 use crate::composition::Composition;
-use domain_driven_design_core::layer::{Layer, PresentationLayer};
+use domain_driven_design_application::layer::{Layer, PresentationLayer};
 use evglow_application::broadcast::KeyboardBroadcast;
 use evglow_application::composition::Adapters;
 use evglow_application::port::journal::Journal as _;
 use evglow_application::port::journal::entry::JournalEntry;
 use evglow_application::port::setting_repository::SettingRepository as _;
 use evglow_application::setting::Setting;
+use evglow_infrastructure_concurrency_futures::Concurrency;
 use evglow_infrastructure_device_hub_evdev::DeviceHub;
 use evglow_infrastructure_journal_tracing_subscriber::Journal;
 use evglow_infrastructure_keyboard_channel_tokio::KeyboardChannel;
@@ -56,10 +57,11 @@ impl KeyboardService {
         let window_setting = setting.window_setting();
         let maybe_class_pattern = Self::try_compile_pattern(window_setting.maybe_class_pattern())?;
         let maybe_title_pattern = Self::try_compile_pattern(window_setting.maybe_title_pattern())?;
-        let overlay = setting.try_compose_overlay()?;
+        let overlay_record = setting.try_compose_overlay()?;
         let keyboard_channel = KeyboardChannel::from(runtime);
-        let request_listener = RequestListener::from((keyboard_channel.clone(), overlay));
+        let request_listener = RequestListener::from((keyboard_channel.clone(), overlay_record));
         let adapters = Adapters::from((
+            Concurrency::from(()),
             DeviceHub::from(()),
             self.journal.clone(),
             keyboard_channel,
@@ -67,11 +69,11 @@ impl KeyboardService {
             request_listener,
             WindowFocus::from(()),
         ));
-        let device_selection = setting.compose_selection();
+        let device_setting = setting.device_setting().clone();
         let socket_address = setting.compose_socket_address();
         Ok(KeyboardBroadcast::from((
             adapters,
-            device_selection,
+            device_setting,
             maybe_class_pattern,
             maybe_title_pattern,
             socket_address,

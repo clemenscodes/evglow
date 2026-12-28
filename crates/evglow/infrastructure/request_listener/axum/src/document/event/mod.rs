@@ -1,6 +1,5 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use evglow_core_key::Key;
-use evglow_core_keyboard::event::KeyboardEvent;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use evglow_application::port::keyboard_channel::event::ViewerEvent;
 use serde::Serialize;
 use serde_json::json;
 use std::fmt;
@@ -18,22 +17,13 @@ impl Layer for EventDocument {
     type Layer = InfrastructureLayer;
 }
 
-impl From<KeyboardEvent> for EventDocument {
-    fn from(event: KeyboardEvent) -> Self {
+impl From<ViewerEvent> for EventDocument {
+    fn from(event: ViewerEvent) -> Self {
         match event {
-            KeyboardEvent::Snapshot { key_set } => {
-                let keys = key_set.into_iter().map(|key| key.to_string()).collect();
-                Self::Snapshot { keys }
-            }
-            KeyboardEvent::Press { key } => {
-                let key = Key::to_string(&key);
-                Self::Press { key }
-            }
-            KeyboardEvent::Release { key } => {
-                let key = Key::to_string(&key);
-                Self::Release { key }
-            }
-            KeyboardEvent::Privacy => Self::Privacy,
+            ViewerEvent::Snapshot { key_names } => Self::Snapshot { keys: key_names },
+            ViewerEvent::Press { key_name } => Self::Press { key: key_name },
+            ViewerEvent::Release { key_name } => Self::Release { key: key_name },
+            ViewerEvent::Privacy => Self::Privacy,
         }
     }
 }
@@ -47,18 +37,19 @@ impl fmt::Display for EventDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use evglow_core_key::set::KeySet;
-    use evglow_core_key::tests::fixture::key_factory;
 
     #[test]
     fn every_event_is_a_document_with_its_type() {
-        let key = key_factory("KEY_A");
-        let key_set = KeySet::from_iter([key.clone()]);
+        let key_name = String::from("KEY_A");
         let events = [
-            KeyboardEvent::Snapshot { key_set },
-            KeyboardEvent::Press { key: key.clone() },
-            KeyboardEvent::Release { key },
-            KeyboardEvent::Privacy,
+            ViewerEvent::Snapshot {
+                key_names: vec![key_name.clone()],
+            },
+            ViewerEvent::Press {
+                key_name: key_name.clone(),
+            },
+            ViewerEvent::Release { key_name },
+            ViewerEvent::Privacy,
         ];
 
         let texts = events.map(|event| EventDocument::from(event).to_string());

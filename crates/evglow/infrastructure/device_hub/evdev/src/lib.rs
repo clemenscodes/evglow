@@ -5,16 +5,12 @@ mod stream;
 pub use error::DeviceHubError;
 pub use stream::StrokeStream;
 
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evdev::KeyCode;
 use evglow_application::port::device_hub;
-use evglow_core_device::Device;
-use evglow_core_device::kind::DeviceKind;
-use evglow_core_device::name::DeviceName;
-use evglow_core_device::path::DevicePath;
-use evglow_core_device::physical_path::PhysicalPath;
+use evglow_application::port::device_hub::record::DeviceRecord;
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Copy, Default)]
@@ -33,27 +29,20 @@ impl DrivenPort for DeviceHub {}
 impl DeviceHub {
     const KEYBOARD_CODES: [KeyCode; 2] = [KeyCode::KEY_A, KeyCode::KEY_SPACE];
 
-    fn compose_device((path, device): (PathBuf, evdev::Device)) -> Device {
-        let device_path = DevicePath::from(path.display().to_string());
-        let device_kind = Self::resolve_kind(&device);
-        let maybe_name = device.name().map(String::from).map(DeviceName::from);
-        let maybe_physical_path = device
-            .physical_path()
-            .map(String::from)
-            .map(PhysicalPath::from);
-        Device::from((device_path, device_kind, maybe_name, maybe_physical_path))
+    fn compose_record((path, device): (PathBuf, evdev::Device)) -> DeviceRecord {
+        let device_path = path.display().to_string();
+        let keyboard = Self::is_keyboard(&device);
+        let maybe_name = device.name().map(String::from);
+        let maybe_physical_path = device.physical_path().map(String::from);
+        DeviceRecord::from((device_path, keyboard, maybe_name, maybe_physical_path))
     }
 
-    fn resolve_kind(device: &evdev::Device) -> DeviceKind {
-        let keyboard = device.supported_keys().is_some_and(|codes| {
+    fn is_keyboard(device: &evdev::Device) -> bool {
+        device.supported_keys().is_some_and(|codes| {
             Self::KEYBOARD_CODES
                 .into_iter()
                 .all(|code| codes.contains(code))
-        });
-        if keyboard {
-            return DeviceKind::Keyboard;
-        }
-        DeviceKind::Peripheral
+        })
     }
 }
 
@@ -61,15 +50,15 @@ impl device_hub::DeviceHub for DeviceHub {
     type DeviceHubError = DeviceHubError;
     type StrokeStream = StrokeStream;
 
-    fn read_devices(&self) -> impl Iterator<Item = Device> {
-        evdev::enumerate().map(Self::compose_device)
+    fn read_devices(&self) -> impl Iterator<Item = DeviceRecord> {
+        evdev::enumerate().map(Self::compose_record)
     }
 
     fn try_open_device(
         &self,
-        device_path: &DevicePath,
+        device_path: &str,
     ) -> Result<Self::StrokeStream, Self::DeviceHubError> {
-        evdev::Device::open(device_path.text())
+        evdev::Device::open(device_path)
             .and_then(evdev::Device::into_event_stream)
             .map(StrokeStream::from)
             .map_err(DeviceHubError::from)
@@ -85,11 +74,9 @@ impl From<()> for DeviceHub {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use domain_driven_design_core::entity::Entity;
     use evdev::{EventType, InputEvent};
+    use evglow_application::port::device_hub::stroke::StrokeRecord;
     use evglow_application::port::device_hub::{DeviceHub as _, StrokeStream as _};
-    use evglow_core_key::motion::KeyMotion;
-    use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
     use fixture::{DeviceFixture, KEY_CODE};
     use tokio::runtime::Builder;
 
@@ -103,7 +90,7 @@ mod tests {
 
         pub struct DeviceFixture {
             pub device: VirtualDevice,
-            pub device_path: DevicePath,
+            pub device_path: String,
             pub name: String,
         }
 
@@ -125,7 +112,7 @@ mod tests {
                     .next()
                     .unwrap()
                     .unwrap();
-                let device_path = DevicePath::from(path.display().to_string());
+                let device_path = path.display().to_string();
                 while evdev::Device::open(&path).is_err() {
                     std::thread::yield_now();
                 }
@@ -144,18 +131,15 @@ mod tests {
         let keyboard = DeviceFixture::from(("keyboard", codes.as_slice()));
         let peripheral = DeviceFixture::from(("button", [].as_slice()));
 
-        let devices: Vec<Device> = DeviceHub::from(()).read_devices().collect();
+        let device_records: Vec<DeviceRecord> = DeviceHub::from(()).read_devices().collect();
 
-        let kinds = [&keyboard, &peripheral].map(|device_fixture| {
-            devices
+        let outcomes = [&keyboard, &peripheral].map(|device_fixture| {
+            device_records
                 .iter()
-                .find(|device| device.identity() == &device_fixture.device_path)
-                .map(Device::device_kind)
+                .find(|device_record| device_record.device_path() == device_fixture.device_path)
+                .map(DeviceRecord::is_keyboard)
         });
-        assert_eq!(
-            kinds,
-            [Some(DeviceKind::Keyboard), Some(DeviceKind::Peripheral)]
-        );
+        assert_eq!(outcomes, [Some(true), Some(false)]);
     }
 
     #[test]
@@ -182,18 +166,19 @@ mod tests {
             .block_on(stroke_stream.try_read_stroke())
             .unwrap_err();
 
-        let key_name = "BTN_TRIGGER_HAPPY40";
-        assert_eq!(press, key_stroke_factory(key_name, KeyMotion::Press));
-        assert_eq!(release, key_stroke_factory(key_name, KeyMotion::Release));
+        let key_name = String::from("BTN_TRIGGER_HAPPY40");
+        let press_record = StrokeRecord::Press {
+            key_name: key_name.clone(),
+        };
+        assert_eq!(press, press_record);
+        assert_eq!(release, StrokeRecord::Release { key_name });
         assert_eq!(device_name, name);
         assert!(!error.to_string().is_empty());
     }
 
     #[test]
     fn a_file_that_is_no_device_is_an_error() {
-        let device_path = DevicePath::from(String::from("/dev/null"));
-
-        let outcome = DeviceHub.try_open_device(&device_path);
+        let outcome = DeviceHub.try_open_device("/dev/null");
 
         assert!(matches!(outcome, Err(DeviceHubError::Device { .. })));
     }

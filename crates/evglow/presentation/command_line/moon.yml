@@ -8,6 +8,7 @@ tags: ['crate', 'evglow', 'presentation']
 
 dependsOn:
   - 'evglow_application'
+  - 'evglow_infrastructure_concurrency_futures'
   - 'evglow_infrastructure_device_hub_evdev'
   - 'evglow_infrastructure_journal_tracing_subscriber'
   - 'evglow_infrastructure_keyboard_channel_tokio'

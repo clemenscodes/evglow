@@ -3,9 +3,8 @@ pub mod overlay;
 pub mod window;
 
 use device::DeviceSetting;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
-use evglow_core_device::selection::DeviceSelection;
-use evglow_core_overlay::Overlay;
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
+use overlay::record::OverlayRecord;
 use overlay::{OverlaySetting, OverlaySettingError};
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -51,11 +50,11 @@ impl Setting {
         }
     }
 
-    pub fn compose_selection(&self) -> DeviceSelection {
-        self.device_setting.compose_selection()
+    pub fn device_setting(&self) -> &DeviceSetting {
+        &self.device_setting
     }
 
-    pub fn try_compose_overlay(&self) -> Result<Overlay, OverlaySettingError> {
+    pub fn try_compose_overlay(&self) -> Result<OverlayRecord, OverlaySettingError> {
         self.overlay_setting.try_compose_overlay()
     }
 
@@ -152,11 +151,11 @@ mod tests {
         let setting = Setting::default();
 
         let socket_address = setting.compose_socket_address();
-        let selection = setting.compose_selection();
+        let device_setting = setting.device_setting();
         let outcome = setting.try_compose_overlay();
 
         assert_eq!(socket_address.port(), Setting::DEFAULT_PORT);
-        assert_eq!(selection, DeviceSelection::default());
+        assert_eq!(device_setting, &DeviceSetting::default());
         assert!(outcome.is_ok());
     }
 }

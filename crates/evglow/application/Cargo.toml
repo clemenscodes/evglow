@@ -11,16 +11,12 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-domain_driven_design_core.workspace = true
+domain_driven_design_application.workspace = true
 evglow_core_key.workspace = true
 evglow_core_keyboard.workspace = true
 evglow_core_device.workspace = true
 evglow_core_window.workspace = true
 evglow_core_overlay.workspace = true
-futures.workspace = true
 
 [dev-dependencies]
-evglow_core_key = { workspace = true, features = ["fixture"] }
-evglow_core_device = { workspace = true, features = ["fixture"] }
-evglow_core_overlay = { workspace = true, features = ["fixture"] }
-evglow_core_window = { workspace = true, features = ["fixture"] }
+futures.workspace = true

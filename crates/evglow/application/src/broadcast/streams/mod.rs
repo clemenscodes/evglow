@@ -1,5 +1,5 @@
 use crate::port::device_hub::StrokeStream;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use std::vec;
 
 #[derive(Debug)]

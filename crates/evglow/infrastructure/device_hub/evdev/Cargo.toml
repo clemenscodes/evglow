@@ -11,12 +11,9 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-domain_driven_design_core.workspace = true
+domain_driven_design_application.workspace = true
 evdev.workspace = true
 evglow_application.workspace = true
-evglow_core_device.workspace = true
-evglow_core_key.workspace = true
 
 [dev-dependencies]
-evglow_core_key = { workspace = true, features = ["fixture"] }
 tokio = { workspace = true, features = ["rt"] }

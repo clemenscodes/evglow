@@ -1,7 +1,7 @@
 use crate::Key;
 use crate::motion::KeyMotion;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct KeyStroke {
@@ -40,6 +40,7 @@ pub mod tests {
         use crate::Key;
         use crate::motion::KeyMotion;
         use crate::stroke::KeyStroke;
+        use alloc::string::String;
 
         pub fn key_stroke_factory(name: &str, key_motion: KeyMotion) -> KeyStroke {
             let key = Key::from(String::from(name));

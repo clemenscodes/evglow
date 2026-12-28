@@ -2,11 +2,10 @@ mod error;
 
 pub use error::PatternError;
 
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
-use domain_driven_design_core::specification::CandidateDecision;
-use evglow_core_window::pattern;
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
+use evglow_application::port::pattern;
 use regex::Regex;
 
 #[derive(Clone, Debug)]
@@ -25,8 +24,8 @@ impl Port for Pattern {}
 impl DrivenPort for Pattern {}
 
 impl pattern::Pattern for Pattern {
-    fn decide_match(&self, text: &str) -> CandidateDecision {
-        CandidateDecision::from(self.regex.is_match(text))
+    fn is_match(&self, text: &str) -> bool {
+        self.regex.is_match(text)
     }
 }
 
@@ -43,22 +42,16 @@ impl TryFrom<&str> for Pattern {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use domain_driven_design_core::specification::CandidateDecision;
-    use evglow_core_window::pattern::Pattern as _;
+    use evglow_application::port::pattern::Pattern as _;
 
     #[test]
     fn a_pattern_matches_any_part_of_a_text() {
         let pattern = Pattern::try_from("Counter-Strike [12]").unwrap();
         let texts = ["Counter-Strike 2", "a Counter-Strike 1 server", "Mail"];
 
-        let outcomes = texts.map(|text| pattern.decide_match(text));
+        let outcomes = texts.map(|text| pattern.is_match(text));
 
-        let expectation = [
-            CandidateDecision::Acceptance,
-            CandidateDecision::Acceptance,
-            CandidateDecision::Rejection,
-        ];
-        assert_eq!(outcomes, expectation);
+        assert_eq!(outcomes, [true, true, false]);
     }
 
     #[test]

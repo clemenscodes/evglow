@@ -1,67 +1,43 @@
-pub mod class;
-pub mod pattern;
+#![no_std]
+
 pub mod specification;
-pub mod title;
 
-use class::WindowClass;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
-use title::WindowTitle;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::specification::CandidateDecision;
+use domain_driven_design_application::value_object::ValueObject;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Window {
-    window_class: WindowClass,
-    window_title: WindowTitle,
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Copy, Default)]
+pub struct WindowMatch {
+    maybe_class_decision: Option<CandidateDecision>,
+    maybe_title_decision: Option<CandidateDecision>,
 }
 
-impl Layer for Window {
+impl Layer for WindowMatch {
     type Layer = DomainLayer;
 }
 
-impl ValueObject for Window {}
+impl ValueObject for WindowMatch {}
 
-impl Window {
-    pub fn window_class(&self) -> &WindowClass {
-        &self.window_class
+impl WindowMatch {
+    pub fn maybe_class_decision(&self) -> Option<CandidateDecision> {
+        self.maybe_class_decision
     }
 
-    pub fn window_title(&self) -> &WindowTitle {
-        &self.window_title
+    pub fn maybe_title_decision(&self) -> Option<CandidateDecision> {
+        self.maybe_title_decision
     }
 }
 
-impl From<(WindowClass, WindowTitle)> for Window {
-    fn from((window_class, window_title): (WindowClass, WindowTitle)) -> Self {
+impl From<(Option<CandidateDecision>, Option<CandidateDecision>)> for WindowMatch {
+    fn from(
+        (maybe_class_decision, maybe_title_decision): (
+            Option<CandidateDecision>,
+            Option<CandidateDecision>,
+        ),
+    ) -> Self {
         Self {
-            window_class,
-            window_title,
+            maybe_class_decision,
+            maybe_title_decision,
         }
-    }
-}
-
-#[cfg(any(test, feature = "fixture"))]
-pub mod tests {
-
-    pub mod fixture {
-        use crate::Window;
-        use crate::class::WindowClass;
-        use crate::title::WindowTitle;
-
-        pub fn window_factory(class: &str, title: &str) -> Window {
-            let window_class = WindowClass::from(String::from(class));
-            let window_title = WindowTitle::from(String::from(title));
-            Window::from((window_class, window_title))
-        }
-    }
-
-    #[test]
-    fn a_window_yields_its_class_and_its_title() {
-        let window = fixture::window_factory("gamescope", "Counter-Strike 2");
-
-        let window_class = window.window_class();
-        let window_title = window.window_title();
-
-        assert_eq!(window_class.text(), "gamescope");
-        assert_eq!(window_title.text(), "Counter-Strike 2");
     }
 }

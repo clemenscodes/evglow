@@ -1,14 +1,16 @@
 mod error;
+pub mod record;
 
 pub use error::OverlaySettingError;
 
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use evglow_core_overlay::Overlay;
 use evglow_core_overlay::decimal::Decimal;
 use evglow_core_overlay::layout::Layout;
 use evglow_core_overlay::magnitude::Magnitude;
 use evglow_core_overlay::position::Position;
 use evglow_core_overlay::size::Size;
+use record::OverlayRecord;
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, PartialOrd, Default)]
@@ -40,11 +42,12 @@ impl OverlaySetting {
         }
     }
 
-    pub fn try_compose_overlay(&self) -> Result<Overlay, OverlaySettingError> {
+    pub fn try_compose_overlay(&self) -> Result<OverlayRecord, OverlaySettingError> {
         let layout = self.try_parse_layout()?;
         let position = self.try_compose_position()?;
         let size = self.try_compose_size()?;
-        Ok(Overlay::from((layout, position, size)))
+        let overlay = Overlay::from((layout, position, size));
+        Ok(OverlayRecord::from(overlay))
     }
 
     fn try_parse_layout(&self) -> Result<Layout, OverlaySettingError> {
@@ -132,10 +135,6 @@ impl fmt::Display for OverlaySetting {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use evglow_core_overlay::decimal::DecimalError;
-    use evglow_core_overlay::layout::LayoutError;
-    use evglow_core_overlay::magnitude::MagnitudeError;
-    use evglow_core_overlay::tests::fixture::{magnitude_factory, overlay_factory};
 
     mod fixture {
         use super::*;
@@ -160,27 +159,30 @@ mod tests {
     fn a_height_precedes_a_scale() {
         let settings = [Some(300.0), None].map(fixture::setting_factory);
 
-        let overlays = settings.map(|setting| setting.try_compose_overlay().unwrap());
+        let overlay_records = settings.map(|setting| setting.try_compose_overlay().unwrap());
 
-        let height = Size::Height {
-            magnitude: magnitude_factory(300.0),
-        };
-        let scale = Size::Scale {
-            magnitude: magnitude_factory(3.0),
-        };
-        assert_eq!(overlays, [height, scale].map(overlay_factory));
+        for overlay_record in &overlay_records {
+            assert_eq!(overlay_record.layout_name(), "qwertz");
+            assert_eq!(overlay_record.x_axis(), 0.0);
+            assert_eq!(overlay_record.y_axis(), 1860.0);
+        }
+        let scales = overlay_records.each_ref().map(OverlayRecord::scale);
+        assert_eq!(scales, [1.0, 3.0]);
+        let heights = overlay_records.each_ref().map(OverlayRecord::maybe_height);
+        assert_eq!(heights, [Some(300.0), None]);
     }
 
     #[test]
     fn an_empty_setting_is_the_overlay_of_the_defaults() {
         let overlay_setting = OverlaySetting::default();
 
-        let overlay = overlay_setting.try_compose_overlay().unwrap();
+        let overlay_record = overlay_setting.try_compose_overlay().unwrap();
 
-        let magnitude = magnitude_factory(1.0);
-        let size = Size::Scale { magnitude };
-        let expectation = Overlay::from((Layout::Qwerty, Position::default(), size));
-        assert_eq!(overlay, expectation);
+        assert_eq!(overlay_record.layout_name(), "qwerty");
+        assert_eq!(overlay_record.x_axis(), 0.0);
+        assert_eq!(overlay_record.y_axis(), 0.0);
+        assert_eq!(overlay_record.scale(), 1.0);
+        assert_eq!(overlay_record.maybe_height(), None);
     }
 
     #[test]
@@ -196,14 +198,12 @@ mod tests {
 
         let outcomes = settings.map(|setting| setting.try_compose_overlay());
 
-        let decimal = Decimal::default();
-        let infinity = OverlaySettingError::from(DecimalError::Infinity);
         let expectation = [
-            OverlaySettingError::from(LayoutError::Absence { layout_name }),
-            infinity.clone(),
-            infinity.clone(),
-            OverlaySettingError::from(MagnitudeError::Sign { decimal }),
-            infinity,
+            OverlaySettingError::Layout { layout_name },
+            OverlaySettingError::Infinity,
+            OverlaySettingError::Infinity,
+            OverlaySettingError::Sign { value: 0.0 },
+            OverlaySettingError::Infinity,
         ];
         assert_eq!(outcomes, expectation.map(Err));
     }

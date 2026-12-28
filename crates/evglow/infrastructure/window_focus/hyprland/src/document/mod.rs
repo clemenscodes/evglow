@@ -1,7 +1,5 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use evglow_core_window::Window;
-use evglow_core_window::class::WindowClass;
-use evglow_core_window::title::WindowTitle;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use evglow_application::port::window_focus::record::WindowRecord;
 use serde::Deserialize;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Deserialize)]
@@ -15,11 +13,9 @@ impl Layer for WindowDocument {
     type Layer = InfrastructureLayer;
 }
 
-impl From<WindowDocument> for Window {
+impl From<WindowDocument> for WindowRecord {
     fn from(document: WindowDocument) -> Self {
         let WindowDocument { class, title } = document;
-        let window_class = WindowClass::from(class);
-        let window_title = WindowTitle::from(title);
-        Self::from((window_class, window_title))
+        Self::from((class, title))
     }
 }

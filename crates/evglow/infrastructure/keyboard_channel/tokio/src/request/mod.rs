@@ -1,15 +1,15 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use evglow_core_keyboard::event::KeyboardEvent;
-use evglow_core_keyboard::signal::KeyboardSignal;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use evglow_application::port::keyboard_channel::event::ViewerEvent;
+use evglow_application::port::keyboard_channel::signal::ChannelSignal;
 use tokio::sync::{broadcast, oneshot};
 
 #[derive(Debug)]
 pub(crate) enum ChannelRequest {
     Signal {
-        signal: KeyboardSignal,
+        signal: ChannelSignal,
     },
     Subscription {
-        response_sender: oneshot::Sender<(KeyboardEvent, broadcast::Receiver<KeyboardEvent>)>,
+        response_sender: oneshot::Sender<(ViewerEvent, broadcast::Receiver<ViewerEvent>)>,
     },
 }
 

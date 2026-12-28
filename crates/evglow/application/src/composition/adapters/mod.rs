@@ -1,7 +1,8 @@
 use crate::composition::Composition;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 
 pub struct Adapters<CompositionType: Composition> {
+    concurrency: CompositionType::Concurrency,
     device_hub: CompositionType::DeviceHub,
     journal: CompositionType::Journal,
     keyboard_channel: CompositionType::KeyboardChannel,
@@ -15,6 +16,10 @@ impl<CompositionType: Composition> Layer for Adapters<CompositionType> {
 }
 
 impl<CompositionType: Composition> Adapters<CompositionType> {
+    pub(crate) fn concurrency(&self) -> &CompositionType::Concurrency {
+        &self.concurrency
+    }
+
     pub(crate) fn device_hub(&self) -> &CompositionType::DeviceHub {
         &self.device_hub
     }
@@ -42,6 +47,7 @@ impl<CompositionType: Composition> Adapters<CompositionType> {
 
 impl<CompositionType: Composition>
     From<(
+        CompositionType::Concurrency,
         CompositionType::DeviceHub,
         CompositionType::Journal,
         CompositionType::KeyboardChannel,
@@ -51,7 +57,8 @@ impl<CompositionType: Composition>
     )> for Adapters<CompositionType>
 {
     fn from(
-        (device_hub, journal, keyboard_channel, pause, request_listener, window_focus): (
+        (concurrency, device_hub, journal, keyboard_channel, pause, request_listener, window_focus): (
+            CompositionType::Concurrency,
             CompositionType::DeviceHub,
             CompositionType::Journal,
             CompositionType::KeyboardChannel,
@@ -61,6 +68,7 @@ impl<CompositionType: Composition>
         ),
     ) -> Self {
         Self {
+            concurrency,
             device_hub,
             journal,
             keyboard_channel,

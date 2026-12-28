@@ -5,13 +5,13 @@ mod subscription;
 pub use error::KeyboardChannelError;
 pub use subscription::Subscription;
 
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evglow_application::port::keyboard_channel;
-use evglow_core_keyboard::Keyboard;
-use evglow_core_keyboard::event::KeyboardEvent;
-use evglow_core_keyboard::signal::KeyboardSignal;
+use evglow_application::port::keyboard_channel::event::ViewerEvent;
+use evglow_application::port::keyboard_channel::signal::ChannelSignal;
+use evglow_application::port::keyboard_channel::state::ChannelState;
 use request::ChannelRequest;
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, mpsc, oneshot};
@@ -37,36 +37,36 @@ impl KeyboardChannel {
 
     async fn serve_requests(mut request_receiver: mpsc::Receiver<ChannelRequest>) {
         let event_sender = broadcast::Sender::new(Self::EVENT_LIMIT);
-        let mut keyboard = Keyboard::default();
+        let mut state = ChannelState::default();
         while let Some(request) = request_receiver.recv().await {
-            keyboard = Self::serve_request(&event_sender, keyboard, request);
+            state = Self::serve_request(&event_sender, state, request);
         }
     }
 
     fn serve_request(
-        event_sender: &broadcast::Sender<KeyboardEvent>,
-        keyboard: Keyboard,
+        event_sender: &broadcast::Sender<ViewerEvent>,
+        state: ChannelState,
         request: ChannelRequest,
-    ) -> Keyboard {
+    ) -> ChannelState {
         match request {
             ChannelRequest::Signal { signal } => {
-                let change = keyboard.receive_signal(signal);
+                let change = state.receive_signal(signal);
                 if let Some(event) = change.maybe_event() {
                     Self::publish_event(event_sender, event);
                 }
-                change.keyboard().clone()
+                change.state().clone()
             }
             ChannelRequest::Subscription { response_sender } => {
-                let snapshot = keyboard.compose_snapshot();
+                let snapshot = state.compose_snapshot();
                 let event_receiver = event_sender.subscribe();
                 match response_sender.send((snapshot, event_receiver)) {
-                    Ok(()) | Err(_) => keyboard,
+                    Ok(()) | Err(_) => state,
                 }
             }
         }
     }
 
-    fn publish_event(event_sender: &broadcast::Sender<KeyboardEvent>, event: &KeyboardEvent) {
+    fn publish_event(event_sender: &broadcast::Sender<ViewerEvent>, event: &ViewerEvent) {
         match event_sender.send(event.clone()) {
             Ok(_) | Err(broadcast::error::SendError(_)) => (),
         }
@@ -79,7 +79,7 @@ impl keyboard_channel::KeyboardChannel for KeyboardChannel {
 
     async fn try_dispatch_signal(
         &self,
-        signal: KeyboardSignal,
+        signal: ChannelSignal,
     ) -> Result<(), Self::KeyboardChannelError> {
         let request = ChannelRequest::Signal { signal };
         self.request_sender
@@ -115,20 +115,17 @@ impl From<&Handle> for KeyboardChannel {
 mod tests {
     use super::*;
     use evglow_application::port::keyboard_channel::{KeyboardChannel as _, Subscription as _};
-    use evglow_core_key::motion::KeyMotion;
-    use evglow_core_key::set::KeySet;
-    use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
-    use evglow_core_key::tests::fixture::key_factory;
-    use evglow_core_keyboard::visibility::Visibility;
     use fixture::signal_factory;
     use tokio::runtime::Builder;
 
     mod fixture {
         use super::*;
+        use evglow_application::port::device_hub::stroke::StrokeRecord;
 
-        pub fn signal_factory(name: &str) -> KeyboardSignal {
-            let key_stroke = key_stroke_factory(name, KeyMotion::Press);
-            KeyboardSignal::Stroke { key_stroke }
+        pub fn signal_factory(name: &str) -> ChannelSignal {
+            let key_name = String::from(name);
+            let stroke_record = StrokeRecord::Press { key_name };
+            ChannelSignal::Stroke { stroke_record }
         }
     }
 
@@ -142,9 +139,12 @@ mod tests {
             keyboard_channel.try_dispatch_signal(signal).await.unwrap();
             let mut subscription = keyboard_channel.try_open_subscription().await.unwrap();
             let snapshot = subscription.try_read_event().await.unwrap();
-            let visibility = Visibility::Privacy;
-            let privacy = KeyboardSignal::Visibility { visibility };
-            for signal in [signal_factory("KEY_B"), privacy, signal_factory("KEY_C")] {
+            let signals = [
+                signal_factory("KEY_B"),
+                ChannelSignal::Privacy,
+                signal_factory("KEY_C"),
+            ];
+            for signal in signals {
                 keyboard_channel.try_dispatch_signal(signal).await.unwrap();
             }
             let press = subscription.try_read_event().await.unwrap();
@@ -152,12 +152,12 @@ mod tests {
             [snapshot, press, privacy]
         });
 
-        let key_set = KeySet::from_iter([key_factory("KEY_A")]);
-        let key = key_factory("KEY_B");
+        let key_names = vec![String::from("KEY_A")];
+        let key_name = String::from("KEY_B");
         let expectation = [
-            KeyboardEvent::Snapshot { key_set },
-            KeyboardEvent::Press { key },
-            KeyboardEvent::Privacy,
+            ViewerEvent::Snapshot { key_names },
+            ViewerEvent::Press { key_name },
+            ViewerEvent::Privacy,
         ];
         assert_eq!(events, expectation);
     }

@@ -1,4 +1,4 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
 use evglow_application::setting::Setting;
 use evglow_application::setting::device::DeviceSetting;
 use evglow_application::setting::overlay::OverlaySetting;

@@ -272,7 +272,7 @@ The layout only affects which label is shown on each key in the built-in UI. The
 
 ## Architecture
 
-The crates below `crates/evglow` follow `docs/ARCHITECTURE.md`: `core` contains the keys, the keyboard, the devices, the windows and the overlay, `application` the use cases and their ports, `infrastructure` an adapter for evdev, Hyprland, axum, tokio, tracing, TOML and regular expressions, and `presentation/command_line` the program. The book of every crate is under its `docs`.
+The crates below `crates/evglow` follow `docs/ARCHITECTURE.md`: `core` contains the keys, the keyboard, the devices, the windows and the overlay, `application` the use cases and their ports, `infrastructure` an adapter for evdev, Hyprland, axum, tokio, futures, tracing, TOML and regular expressions, and `presentation/command_line` the program. The book of every crate is under its `docs`.
 
 ---
 

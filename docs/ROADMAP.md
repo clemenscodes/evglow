@@ -26,5 +26,5 @@ that the person who streams did not accept.
 
 One family of crates, `evglow`. Its core contains the keys, the keyboard, the devices, the windows and
 the overlay. Its application broadcasts the keyboard and lists the devices. An adapter fills every
-port: evdev, the sockets of Hyprland, axum, tokio, tracing, TOML and regular expressions. Its one
+port: evdev, the sockets of Hyprland, axum, tokio, futures, tracing, TOML and regular expressions. Its one
 presentation is the program `evglow`.

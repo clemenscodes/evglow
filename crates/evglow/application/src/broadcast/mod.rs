@@ -1,29 +1,28 @@
 mod error;
+mod filter;
 mod streams;
 
 pub use error::BroadcastError;
 
 use crate::composition::{Adapters, Composition};
+use crate::port::concurrency::Concurrency;
 use crate::port::device_hub::{DeviceHub, StrokeStream};
 use crate::port::journal::Journal;
 use crate::port::journal::entry::JournalEntry;
 use crate::port::keyboard_channel::KeyboardChannel;
+use crate::port::keyboard_channel::signal::ChannelSignal;
 use crate::port::pause::Pause;
 use crate::port::request_listener::{RequestListener, RequestServer};
+use crate::port::window_focus::record::WindowRecord;
 use crate::port::window_focus::{WindowFocus, WindowFocusError, WindowStream};
+use crate::setting::device::DeviceSetting;
 use core::convert::Infallible;
 use core::time::Duration;
-use domain_driven_design_core::application_service::ApplicationService;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
-use domain_driven_design_core::specification::Specification;
+use domain_driven_design_application::application_service::ApplicationService;
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use evglow_core_device::Device;
-use evglow_core_device::path::DevicePath;
-use evglow_core_device::selection::DeviceSelection;
-use evglow_core_keyboard::signal::KeyboardSignal;
 use evglow_core_keyboard::visibility::Visibility;
-use evglow_core_window::Window;
-use evglow_core_window::specification::WindowSpecification;
-use futures::future::{join_all, join3};
+use filter::WindowFilter;
 use std::net::SocketAddr;
 use streams::StrokeStreams;
 
@@ -37,8 +36,8 @@ type CompositorError<CompositionType> = WindowFocusError<
 
 pub struct KeyboardBroadcast<CompositionType: Composition> {
     adapters: Adapters<CompositionType>,
-    device_selection: DeviceSelection,
-    maybe_window_specification: Option<WindowSpecification<CompositionType::Pattern>>,
+    device_setting: DeviceSetting,
+    window_filter: WindowFilter<CompositionType::Pattern>,
     socket_address: SocketAddr,
 }
 
@@ -67,12 +66,12 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
         let strokes = stroke_streams
             .into_iter()
             .map(|stroke_stream| self.follow_strokes(stroke_stream));
-        let (server_outcome, (), _) = join3(
-            server.try_serve_requests(),
-            self.follow_focus(),
-            join_all(strokes),
-        )
-        .await;
+        let concurrency = self.adapters.concurrency();
+        let observation = concurrency
+            .await_pair(self.follow_focus(), concurrency.await_sequence(strokes));
+        let (server_outcome, ((), ())) = concurrency
+            .await_pair(server.try_serve_requests(), observation)
+            .await;
         server_outcome.map_err(|error| BroadcastError::Listener { error })
     }
 
@@ -83,16 +82,25 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
         BroadcastError<ListenerError<CompositionType>>,
     > {
         let journal = self.adapters.journal();
-        let devices: Vec<Device> = self.adapters.device_hub().read_devices().collect();
-        let choice = self.device_selection.choose_devices(&devices);
-        for name_fragment in choice.absent_fragments() {
+        let devices: Vec<Device> = self
+            .adapters
+            .device_hub()
+            .read_devices()
+            .map(Device::from)
+            .collect();
+        let choice = self
+            .device_setting
+            .compose_selection()
+            .choose_devices(&devices);
+        for absent_fragment in choice.absent_fragments() {
+            let name_fragment = absent_fragment.text();
             let entry = JournalEntry::FragmentAbsence { name_fragment };
             journal.write_entry(&entry);
         }
         let streams: StrokeStreams<_> = choice
             .device_paths()
             .iter()
-            .flat_map(|device_path| self.open_stream(device_path))
+            .flat_map(|device_path| self.open_stream(device_path.text()))
             .collect();
         if streams.contains_stream() {
             return Ok(streams);
@@ -102,7 +110,7 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
 
     fn open_stream(
         &self,
-        device_path: &DevicePath,
+        device_path: &str,
     ) -> impl Iterator<Item = CompositionStream<CompositionType>> + use<CompositionType> {
         let journal = self.adapters.journal();
         let outcome = self.adapters.device_hub().try_open_device(device_path);
@@ -126,8 +134,8 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
     async fn follow_strokes(&self, mut stroke_stream: CompositionStream<CompositionType>) {
         loop {
             match stroke_stream.try_read_stroke().await {
-                Ok(key_stroke) => {
-                    let signal = KeyboardSignal::Stroke { key_stroke };
+                Ok(stroke_record) => {
+                    let signal = ChannelSignal::Stroke { stroke_record };
                     self.dispatch_signal(signal).await;
                 }
                 Err(error) => {
@@ -142,24 +150,19 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
     }
 
     async fn follow_focus(&self) {
-        if let Some(window_specification) = &self.maybe_window_specification {
-            self.follow_windows(window_specification).await;
+        if self.window_filter.contains_pattern() {
+            self.follow_windows().await;
         }
     }
 
-    async fn follow_windows(
-        &self,
-        window_specification: &WindowSpecification<CompositionType::Pattern>,
-    ) {
+    async fn follow_windows(&self) {
         loop {
-            let Err(error) = self.try_follow_connection(window_specification).await;
+            let Err(error) = self.try_follow_connection().await;
             match error {
                 WindowFocusError::Absence => {
                     let entry = JournalEntry::CompositorAbsence;
                     self.adapters.journal().write_entry(&entry);
-                    let visibility = Visibility::Publicity;
-                    let signal = KeyboardSignal::Visibility { visibility };
-                    self.dispatch_signal(signal).await;
+                    self.dispatch_signal(ChannelSignal::Publicity).await;
                     return;
                 }
                 WindowFocusError::Connection { .. } => {
@@ -174,19 +177,14 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
         }
     }
 
-    async fn try_follow_connection(
-        &self,
-        window_specification: &WindowSpecification<CompositionType::Pattern>,
-    ) -> Result<Infallible, CompositorError<CompositionType>> {
+    async fn try_follow_connection(&self) -> Result<Infallible, CompositorError<CompositionType>> {
         let window_focus = self.adapters.window_focus();
         let mut window_stream = window_focus.try_open_stream().await?;
-        let mut window = window_focus.try_read_window().await?;
+        let mut window_record = window_focus.try_read_window().await?;
         let mut visibility = Visibility::default();
         loop {
-            visibility = self
-                .change_visibility(window_specification, visibility, &window)
-                .await;
-            window = window_stream
+            visibility = self.change_visibility(visibility, &window_record).await;
+            window_record = window_stream
                 .try_read_window()
                 .await
                 .map_err(|error| WindowFocusError::Connection { error })?;
@@ -195,26 +193,23 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
 
     async fn change_visibility(
         &self,
-        window_specification: &WindowSpecification<CompositionType::Pattern>,
         visibility: Visibility,
-        window: &Window,
+        window_record: &WindowRecord,
     ) -> Visibility {
-        let candidate_decision = window_specification.decide_acceptance(window);
-        let next_visibility = Visibility::from(candidate_decision);
+        let next_visibility = self.window_filter.decide_visibility(window_record);
         if next_visibility != visibility {
-            let entry = JournalEntry::Visibility {
-                visibility: next_visibility,
+            let entry = match next_visibility {
+                Visibility::Publicity => JournalEntry::Publicity,
+                Visibility::Privacy => JournalEntry::Privacy,
             };
             self.adapters.journal().write_entry(&entry);
         }
-        let signal = KeyboardSignal::Visibility {
-            visibility: next_visibility,
-        };
+        let signal = ChannelSignal::from(next_visibility);
         self.dispatch_signal(signal).await;
         next_visibility
     }
 
-    async fn dispatch_signal(&self, signal: KeyboardSignal) {
+    async fn dispatch_signal(&self, signal: ChannelSignal) {
         let outcome = self
             .adapters
             .keyboard_channel()
@@ -230,31 +225,26 @@ impl<CompositionType: Composition> KeyboardBroadcast<CompositionType> {
 impl<CompositionType: Composition>
     From<(
         Adapters<CompositionType>,
-        DeviceSelection,
+        DeviceSetting,
         Option<CompositionType::Pattern>,
         Option<CompositionType::Pattern>,
         SocketAddr,
     )> for KeyboardBroadcast<CompositionType>
 {
     fn from(
-        (adapters, device_selection, maybe_class_pattern, maybe_title_pattern, socket_address): (
+        (adapters, device_setting, maybe_class_pattern, maybe_title_pattern, socket_address): (
             Adapters<CompositionType>,
-            DeviceSelection,
+            DeviceSetting,
             Option<CompositionType::Pattern>,
             Option<CompositionType::Pattern>,
             SocketAddr,
         ),
     ) -> Self {
-        let presence = maybe_class_pattern.is_some() || maybe_title_pattern.is_some();
-        let window_specification = WindowSpecification::from((
-            maybe_class_pattern,
-            maybe_title_pattern,
-        ));
-        let maybe_window_specification = presence.then_some(window_specification);
+        let window_filter = WindowFilter::from((maybe_class_pattern, maybe_title_pattern));
         Self {
             adapters,
-            device_selection,
-            maybe_window_specification,
+            device_setting,
+            window_filter,
             socket_address,
         }
     }
@@ -263,28 +253,28 @@ impl<CompositionType: Composition>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::port::device_hub::stroke::StrokeRecord;
     use crate::port::journal::tests::fixture::Journal;
     use crate::port::keyboard_channel::tests::fixture::KeyboardChannel;
+    use crate::port::pattern::tests::fixture::pattern_factory;
     use crate::port::request_listener::tests::fixture::RequestListener;
-    use evglow_core_device::fragment::NameFragment;
-    use evglow_core_key::motion::KeyMotion;
-    use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
-    use evglow_core_window::pattern::tests::fixture::pattern_factory;
-    use evglow_core_window::tests::fixture::window_factory;
-    use fixture::{broadcast_factory, visibility_factory};
+    use crate::port::window_focus::record::tests::fixture::window_factory;
+    use fixture::broadcast_factory;
     use futures::executor::block_on;
 
     mod fixture {
         use super::*;
+        use crate::port::concurrency::tests::fixture::Concurrency;
+        use crate::port::device_hub::record::tests::fixture::record_factory;
         use crate::port::device_hub::tests::fixture::DeviceHub;
+        use crate::port::pattern::tests::fixture::Pattern;
         use crate::port::pause::tests::fixture::Pause;
         use crate::port::window_focus::tests::fixture::WindowFocus;
-        use evglow_core_device::tests::fixture::device_factory;
-        use evglow_core_window::pattern::tests::fixture::Pattern;
 
         pub(crate) struct FixtureComposition;
 
         impl Composition for FixtureComposition {
+            type Concurrency = Concurrency;
             type DeviceHub = DeviceHub;
             type Journal = Journal;
             type KeyboardChannel = KeyboardChannel;
@@ -294,26 +284,25 @@ mod tests {
             type WindowFocus = WindowFocus;
         }
 
-        pub fn visibility_factory(visibility: Visibility) -> KeyboardSignal {
-            KeyboardSignal::Visibility { visibility }
-        }
-
         pub(crate) fn broadcast_factory(
             journal: &Journal,
             keyboard_channel: &KeyboardChannel,
-            device_selection: DeviceSelection,
+            device_setting: DeviceSetting,
             maybe_title_pattern: Option<Pattern>,
             request_listener: RequestListener,
-            windows: Vec<Window>,
+            windows: Vec<WindowRecord>,
         ) -> KeyboardBroadcast<FixtureComposition> {
-            let device = device_factory("/dev/input/event3", "Wooting", "usb/input0");
-            let device_hub = DeviceHub::from(vec![device]);
-            let last_window = window_factory("firefox", "Mail");
-            let window = window_factory("gamescope", "Counter-Strike 2");
-            let next_window = window_factory("steam", "Counter-Strike 2");
-            let streams = vec![vec![window, next_window, last_window]];
+            let device_record = record_factory("/dev/input/event3", true);
+            let device_hub = DeviceHub::from(vec![device_record]);
+            let next_windows = vec![
+                window_factory("gamescope", "Counter-Strike 2"),
+                window_factory("steam", "Counter-Strike 2"),
+                window_factory("firefox", "Mail"),
+            ];
+            let streams = vec![next_windows];
             let window_focus = WindowFocus::from((windows, streams));
             let adapters = Adapters::from((
+                Concurrency,
                 device_hub,
                 journal.clone(),
                 keyboard_channel.clone(),
@@ -324,7 +313,7 @@ mod tests {
             let socket_address = SocketAddr::from(([0, 0, 0, 0], 7331));
             KeyboardBroadcast::from((
                 adapters,
-                device_selection,
+                device_setting,
                 None,
                 maybe_title_pattern,
                 socket_address,
@@ -336,11 +325,11 @@ mod tests {
     fn every_stroke_of_a_device_reaches_the_channel_until_the_device_ends() {
         let journal = Journal::default();
         let keyboard_channel = KeyboardChannel::default();
-        let selection = DeviceSelection::default();
+        let device_setting = DeviceSetting::default();
         let broadcast = broadcast_factory(
             &journal,
             &keyboard_channel,
-            selection,
+            device_setting,
             None,
             RequestListener::default(),
             vec![window_factory("firefox", "Mail")],
@@ -349,10 +338,11 @@ mod tests {
         let outcome = block_on(broadcast.try_broadcast_keys());
 
         assert_eq!(outcome, Ok(()));
-        let key_stroke = key_stroke_factory("KEY_A", KeyMotion::Press);
+        let key_name = String::from("KEY_A");
+        let stroke_record = StrokeRecord::Press { key_name };
         assert_eq!(
             keyboard_channel.signals(),
-            [KeyboardSignal::Stroke { key_stroke }]
+            [ChannelSignal::Stroke { stroke_record }]
         );
         let texts = journal.texts();
         assert_eq!(texts[0], r#"watching "Wooting" (/dev/input/event3)"#);
@@ -365,13 +355,13 @@ mod tests {
     fn a_selection_without_a_device_is_an_error_and_names_what_is_absent() {
         let journal = Journal::default();
         let keyboard_channel = KeyboardChannel::default();
-        let device_path = DevicePath::from(String::from("/dev/input/event9"));
-        let name_fragment = NameFragment::from(String::from("xremap"));
-        let selection = DeviceSelection::from((vec![device_path], vec![name_fragment]));
+        let device_paths = vec![String::from("/dev/input/event9")];
+        let device_names = vec![String::from("xremap")];
+        let device_setting = DeviceSetting::from((device_paths, device_names));
         let broadcast = broadcast_factory(
             &journal,
             &keyboard_channel,
-            selection,
+            device_setting,
             None,
             RequestListener::default(),
             vec![window_factory("firefox", "Mail")],
@@ -401,7 +391,7 @@ mod tests {
             let broadcast = broadcast_factory(
                 &Journal::default(),
                 &KeyboardChannel::default(),
-                DeviceSelection::default(),
+                DeviceSetting::default(),
                 None,
                 listener,
                 Vec::new(),
@@ -416,13 +406,13 @@ mod tests {
     fn a_compositor_that_does_not_respond_is_tried_again() {
         let journal = Journal::default();
         let keyboard_channel = KeyboardChannel::default();
-        let selection = DeviceSelection::default();
+        let device_setting = DeviceSetting::default();
         let pattern = Some(pattern_factory("Counter-Strike 2"));
         let listener = RequestListener::default();
         let broadcast = broadcast_factory(
             &journal,
             &keyboard_channel,
-            selection,
+            device_setting,
             pattern,
             listener,
             Vec::new(),
@@ -430,8 +420,7 @@ mod tests {
 
         block_on(broadcast.follow_focus());
 
-        let signal = visibility_factory(Visibility::Publicity);
-        assert_eq!(keyboard_channel.signals(), [signal]);
+        assert_eq!(keyboard_channel.signals(), [ChannelSignal::Publicity]);
         let texts = journal.texts();
         assert!(texts[0].ends_with(", reconnecting"));
         assert!(texts[1].starts_with("Hyprland IPC not available"));
@@ -441,12 +430,12 @@ mod tests {
     fn the_window_decides_the_visibility_until_the_compositor_is_gone() {
         let journal = Journal::default();
         let keyboard_channel = KeyboardChannel::default();
-        let selection = DeviceSelection::default();
+        let device_setting = DeviceSetting::default();
         let pattern = Some(pattern_factory("Counter-Strike 2"));
         let broadcast = broadcast_factory(
             &journal,
             &keyboard_channel,
-            selection,
+            device_setting,
             pattern,
             RequestListener::default(),
             vec![window_factory("firefox", "Mail")],
@@ -454,17 +443,14 @@ mod tests {
 
         block_on(broadcast.follow_focus());
 
-        let visibilities = [
-            Visibility::Privacy,
-            Visibility::Publicity,
-            Visibility::Publicity,
-            Visibility::Privacy,
-            Visibility::Publicity,
+        let expectation = [
+            ChannelSignal::Privacy,
+            ChannelSignal::Publicity,
+            ChannelSignal::Publicity,
+            ChannelSignal::Privacy,
+            ChannelSignal::Publicity,
         ];
-        assert_eq!(
-            keyboard_channel.signals(),
-            visibilities.map(visibility_factory)
-        );
+        assert_eq!(keyboard_channel.signals(), expectation);
         let texts = journal.texts();
         assert_eq!(texts[0], "privacy mode, suppressing key events");
         assert_eq!(texts[1], "active, resuming key events");
@@ -481,18 +467,17 @@ mod tests {
             outcome: Err(core::fmt::Error),
             ..KeyboardChannel::default()
         };
-        let selection = DeviceSelection::default();
+        let device_setting = DeviceSetting::default();
         let broadcast = broadcast_factory(
             &journal,
             &keyboard_channel,
-            selection,
+            device_setting,
             None,
             RequestListener::default(),
             vec![window_factory("firefox", "Mail")],
         );
-        let signal = visibility_factory(Visibility::Privacy);
 
-        block_on(broadcast.dispatch_signal(signal));
+        block_on(broadcast.dispatch_signal(ChannelSignal::Privacy));
 
         assert_eq!(journal.texts(), [core::fmt::Error.to_string()]);
     }

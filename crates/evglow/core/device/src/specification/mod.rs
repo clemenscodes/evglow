@@ -1,8 +1,8 @@
 use crate::Device;
 use crate::kind::DeviceKind;
 use crate::physical_path::PhysicalPath;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::specification::{CandidateDecision, Specification};
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::specification::{CandidateDecision, Specification};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Copy, Default)]
 pub struct HardwareKeyboardSpecification;
@@ -25,6 +25,7 @@ impl Specification<Device> for HardwareKeyboardSpecification {
 mod tests {
     use super::*;
     use crate::path::DevicePath;
+    use alloc::string::String;
     use fixture::device_factory;
 
     mod fixture {
@@ -33,6 +34,7 @@ mod tests {
         use crate::name::DeviceName;
         use crate::path::DevicePath;
         use crate::physical_path::PhysicalPath;
+        use alloc::string::String;
 
         pub fn device_factory(path: &str, name: &str, physical_path: &str) -> Device {
             let device_path = DevicePath::from(String::from(path));
@@ -59,9 +61,9 @@ mod tests {
             None,
             Some(physical_path),
         ));
-        let last_device = Device::from((path, DeviceKind::Keyboard, None, None));
+        let keyboard = Device::from((path, DeviceKind::Keyboard, None, None));
 
-        let outcomes = [device, next_device, peripheral, last_device]
+        let outcomes = [device, next_device, peripheral, keyboard]
             .map(|device| HardwareKeyboardSpecification.decide_acceptance(&device));
 
         let expectation = [

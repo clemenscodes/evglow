@@ -1,3 +1,7 @@
+#![no_std]
+
+extern crate alloc;
+
 pub mod choice;
 pub mod fragment;
 pub mod kind;
@@ -7,8 +11,8 @@ pub mod physical_path;
 pub mod selection;
 pub mod specification;
 
-use domain_driven_design_core::entity::Entity;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
+use domain_driven_design_application::entity::Entity;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
 use kind::DeviceKind;
 use name::DeviceName;
 use path::DevicePath;
@@ -73,17 +77,19 @@ impl
     }
 }
 
-#[cfg(any(test, feature = "fixture"))]
-pub mod tests {
-    #[cfg(test)]
+#[cfg(test)]
+mod tests {
     use super::*;
+    use alloc::string::String;
+    use alloc::string::ToString;
 
-    pub mod fixture {
+    mod fixture {
         use crate::Device;
         use crate::kind::DeviceKind;
         use crate::name::DeviceName;
         use crate::path::DevicePath;
         use crate::physical_path::PhysicalPath;
+        use alloc::string::String;
 
         pub fn device_factory(path: &str, name: &str, physical_path: &str) -> Device {
             let device_path = DevicePath::from(String::from(path));

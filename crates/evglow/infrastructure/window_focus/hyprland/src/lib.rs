@@ -7,12 +7,12 @@ pub use error::HyprlandError;
 pub use stream::WindowStream;
 
 use document::WindowDocument;
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evglow_application::port::window_focus;
 use evglow_application::port::window_focus::WindowFocusError;
-use evglow_core_window::Window;
+use evglow_application::port::window_focus::record::WindowRecord;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,14 +46,14 @@ impl WindowFocus {
             .ok_or(WindowFocusError::Absence)
     }
 
-    async fn try_request_window(path: &Path) -> Result<Window, HyprlandError> {
+    async fn try_request_window(path: &Path) -> Result<WindowRecord, HyprlandError> {
         let mut socket = UnixStream::connect(path).await?;
         let mut bytes = Vec::new();
         let transmission = socket.write_all(Self::REQUEST).await;
         let reception = socket.read_to_end(&mut bytes).await;
         transmission.and(reception).map_err(HyprlandError::from)?;
         serde_json::from_slice::<WindowDocument>(&bytes)
-            .map(Window::from)
+            .map(WindowRecord::from)
             .map_err(HyprlandError::from)
     }
 }
@@ -62,7 +62,9 @@ impl window_focus::WindowFocus for WindowFocus {
     type ConnectionError = HyprlandError;
     type WindowStream = WindowStream;
 
-    async fn try_read_window(&self) -> Result<Window, WindowFocusError<Self::ConnectionError>> {
+    async fn try_read_window(
+        &self,
+    ) -> Result<WindowRecord, WindowFocusError<Self::ConnectionError>> {
         let path = self.try_compose_path(Self::REQUEST_SOCKET)?;
         Self::try_request_window(&path)
             .await
@@ -104,8 +106,7 @@ impl From<()> for WindowFocus {
 mod tests {
     use super::*;
     use evglow_application::port::window_focus::{WindowFocus as _, WindowStream as _};
-    use evglow_core_window::tests::fixture::window_factory;
-    use fixture::WindowFocusFixture;
+    use fixture::{WindowFocusFixture, window_factory};
     use tokio::runtime::Builder;
 
     mod fixture {
@@ -115,6 +116,10 @@ mod tests {
         use std::process;
         use tokio::net::UnixListener;
         use tokio::spawn;
+
+        pub fn window_factory(class: &str, title: &str) -> WindowRecord {
+            WindowRecord::from((String::from(class), String::from(title)))
+        }
 
         pub struct WindowFocusFixture {
             pub window_focus: WindowFocus,
@@ -174,12 +179,12 @@ mod tests {
             let window = window_focus.try_read_window().await.unwrap();
             let mut window_stream = window_focus.try_open_stream().await.unwrap();
             let next_window = window_stream.try_read_window().await.unwrap();
-            let last_window = window_stream.try_read_window().await.unwrap();
+            let empty_window = window_stream.try_read_window().await.unwrap();
             let error = window_stream.try_read_window().await.unwrap_err();
 
             assert_eq!(window, window_factory("gamescope", r#"a "title""#));
             assert_eq!(next_window, window_factory("firefox", "Mail, 2 >> 1"));
-            assert_eq!(last_window, window_factory("", ""));
+            assert_eq!(empty_window, window_factory("", ""));
             assert!(matches!(error, HyprlandError::Closure));
         });
     }
@@ -231,11 +236,11 @@ mod tests {
         let maybe_directory = Some(PathBuf::from("/dev/null"));
         let window_focus = WindowFocus { maybe_directory };
 
-        let read_error = runtime.block_on(window_focus.try_read_window());
+        let window_error = runtime.block_on(window_focus.try_read_window());
         let open_error = runtime.block_on(window_focus.try_open_stream());
 
         assert!(matches!(
-            read_error,
+            window_error,
             Err(WindowFocusError::Connection { .. })
         ));
         assert!(matches!(
@@ -250,21 +255,21 @@ mod tests {
         let maybe_runtime = Some(OsString::from("/run/user/1000"));
         let window_focus = WindowFocus::from((maybe_runtime, None));
 
-        let read_error = runtime.block_on(window_focus.try_read_window());
+        let window_error = runtime.block_on(window_focus.try_read_window());
         let open_error = runtime.block_on(window_focus.try_open_stream());
 
-        assert!(matches!(read_error, Err(WindowFocusError::Absence)));
+        assert!(matches!(window_error, Err(WindowFocusError::Absence)));
         assert!(matches!(open_error, Err(WindowFocusError::Absence)));
     }
 
     #[test]
     fn the_environment_names_the_directory_of_the_sockets() {
-        let presence = env::var_os("XDG_RUNTIME_DIR")
+        let expectation = env::var_os("XDG_RUNTIME_DIR")
             .and(env::var_os("HYPRLAND_INSTANCE_SIGNATURE"))
             .is_some();
 
         let window_focus = WindowFocus::from(());
 
-        assert_eq!(window_focus.maybe_directory.is_some(), presence);
+        assert_eq!(window_focus.maybe_directory.is_some(), expectation);
     }
 }

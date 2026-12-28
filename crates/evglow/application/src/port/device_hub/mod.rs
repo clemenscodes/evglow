@@ -1,8 +1,10 @@
+pub mod record;
+pub mod stroke;
+
 use core::error::Error;
-use domain_driven_design_core::port::DrivenPort;
-use evglow_core_device::Device;
-use evglow_core_device::path::DevicePath;
-use evglow_core_key::stroke::KeyStroke;
+use domain_driven_design_application::port::DrivenPort;
+use record::DeviceRecord;
+use stroke::StrokeRecord;
 
 pub trait StrokeStream: Send {
     type StrokeStreamError: Error + Send + Sync + 'static;
@@ -11,40 +13,36 @@ pub trait StrokeStream: Send {
 
     fn try_read_stroke(
         &mut self,
-    ) -> impl Future<Output = Result<KeyStroke, Self::StrokeStreamError>> + Send;
+    ) -> impl Future<Output = Result<StrokeRecord, Self::StrokeStreamError>> + Send;
 }
 
 pub trait DeviceHub: DrivenPort + Send + Sync {
     type DeviceHubError: Error + Send + Sync + 'static;
     type StrokeStream: StrokeStream;
 
-    fn read_devices(&self) -> impl Iterator<Item = Device>;
+    fn read_devices(&self) -> impl Iterator<Item = DeviceRecord>;
 
     fn try_open_device(
         &self,
-        device_path: &DevicePath,
+        device_path: &str,
     ) -> Result<Self::StrokeStream, Self::DeviceHubError>;
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     pub(crate) mod fixture {
-        use domain_driven_design_core::adapter::Adapter;
-        use domain_driven_design_core::entity::Entity;
-        use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-        use domain_driven_design_core::port::{DrivenPort, Port};
-        use evglow_core_device::Device;
-        use evglow_core_device::path::DevicePath;
-        use evglow_core_key::motion::KeyMotion;
-        use evglow_core_key::stroke::KeyStroke;
-        use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
+        use crate::port::device_hub::record::DeviceRecord;
+        use crate::port::device_hub::stroke::StrokeRecord;
+        use domain_driven_design_application::adapter::Adapter;
+        use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+        use domain_driven_design_application::port::{DrivenPort, Port};
         use std::fmt;
         use std::vec;
 
         #[derive(Clone, Debug)]
         pub(crate) struct StrokeStream {
             device_name: String,
-            key_strokes: vec::IntoIter<KeyStroke>,
+            stroke_records: vec::IntoIter<StrokeRecord>,
         }
 
         impl crate::port::device_hub::StrokeStream for StrokeStream {
@@ -54,14 +52,14 @@ pub(crate) mod tests {
                 &self.device_name
             }
 
-            async fn try_read_stroke(&mut self) -> Result<KeyStroke, Self::StrokeStreamError> {
-                self.key_strokes.next().ok_or(fmt::Error)
+            async fn try_read_stroke(&mut self) -> Result<StrokeRecord, Self::StrokeStreamError> {
+                self.stroke_records.next().ok_or(fmt::Error)
             }
         }
 
         #[derive(Clone, Debug)]
         pub(crate) struct DeviceHub {
-            devices: Vec<Device>,
+            device_records: Vec<DeviceRecord>,
         }
 
         impl Layer for DeviceHub {
@@ -74,9 +72,9 @@ pub(crate) mod tests {
 
         impl DrivenPort for DeviceHub {}
 
-        impl From<Vec<Device>> for DeviceHub {
-            fn from(devices: Vec<Device>) -> Self {
-                Self { devices }
+        impl From<Vec<DeviceRecord>> for DeviceHub {
+            fn from(device_records: Vec<DeviceRecord>) -> Self {
+                Self { device_records }
             }
         }
 
@@ -84,24 +82,25 @@ pub(crate) mod tests {
             type DeviceHubError = fmt::Error;
             type StrokeStream = StrokeStream;
 
-            fn read_devices(&self) -> impl Iterator<Item = Device> {
-                self.devices.iter().cloned()
+            fn read_devices(&self) -> impl Iterator<Item = DeviceRecord> {
+                self.device_records.iter().cloned()
             }
 
             fn try_open_device(
                 &self,
-                device_path: &DevicePath,
+                device_path: &str,
             ) -> Result<Self::StrokeStream, Self::DeviceHubError> {
-                let device = self
-                    .devices
+                let device_record = self
+                    .device_records
                     .iter()
-                    .find(|device| device.identity() == device_path)
+                    .find(|device_record| device_record.device_path() == device_path)
                     .ok_or(fmt::Error)?;
-                let device_name = device.maybe_name().unwrap().to_string();
-                let key_strokes = vec![key_stroke_factory("KEY_A", KeyMotion::Press)].into_iter();
+                let device_name = String::from(device_record.maybe_name().unwrap());
+                let key_name = String::from("KEY_A");
+                let stroke_records = vec![StrokeRecord::Press { key_name }].into_iter();
                 Ok(StrokeStream {
                     device_name,
-                    key_strokes,
+                    stroke_records,
                 })
             }
         }

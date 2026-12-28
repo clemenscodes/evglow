@@ -1,9 +1,9 @@
 use crate::error::DeviceHubError;
 use crate::event::DeviceEvent;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
 use evdev::EventStream;
 use evglow_application::port::device_hub;
-use evglow_core_key::stroke::KeyStroke;
+use evglow_application::port::device_hub::stroke::StrokeRecord;
 
 pub struct StrokeStream {
     device_name: String,
@@ -25,11 +25,11 @@ impl device_hub::StrokeStream for StrokeStream {
         &self.device_name
     }
 
-    async fn try_read_stroke(&mut self) -> Result<KeyStroke, Self::StrokeStreamError> {
+    async fn try_read_stroke(&mut self) -> Result<StrokeRecord, Self::StrokeStreamError> {
         loop {
             let event = self.event_stream.next_event().await?;
-            if let Some(key_stroke) = DeviceEvent::from(event).maybe_key_stroke() {
-                return Ok(key_stroke);
+            if let Some(stroke_record) = DeviceEvent::from(event).maybe_stroke() {
+                return Ok(stroke_record);
             }
         }
     }

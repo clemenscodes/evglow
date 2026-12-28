@@ -1,8 +1,8 @@
 use crate::Key;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
-use std::collections::BTreeSet;
-use std::collections::btree_set;
+use alloc::collections::BTreeSet;
+use alloc::collections::btree_set;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct KeySet {
@@ -48,10 +48,12 @@ impl IntoIterator for KeySet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec::Vec;
     use fixture::key_factory;
 
     mod fixture {
         use crate::Key;
+        use alloc::string::String;
 
         pub fn key_factory(name: &str) -> Key {
             Key::from(String::from(name))

@@ -1,11 +1,15 @@
+#![no_std]
+
+extern crate alloc;
+
 pub mod decimal;
 pub mod layout;
 pub mod magnitude;
 pub mod position;
 pub mod size;
 
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 use layout::Layout;
 use position::Position;
 use size::Size;
@@ -47,12 +51,11 @@ impl From<(Layout, Position, Size)> for Overlay {
     }
 }
 
-#[cfg(any(test, feature = "fixture"))]
-pub mod tests {
-    #[cfg(test)]
+#[cfg(test)]
+mod tests {
     use super::*;
 
-    pub mod fixture {
+    mod fixture {
         use crate::Overlay;
         use crate::decimal::Decimal;
         use crate::layout::Layout;

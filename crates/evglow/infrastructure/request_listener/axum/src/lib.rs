@@ -12,12 +12,12 @@ use axum::response::{Html, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use document::overlay::OverlayDocument;
-use domain_driven_design_core::adapter::Adapter;
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use domain_driven_design_core::port::{DrivenPort, Port};
+use domain_driven_design_application::adapter::Adapter;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::port::{DrivenPort, Port};
 use evglow_application::port::keyboard_channel::KeyboardChannel;
 use evglow_application::port::request_listener;
-use evglow_core_overlay::Overlay;
+use evglow_application::setting::overlay::record::OverlayRecord;
 use exchange::EventExchange;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
@@ -25,7 +25,7 @@ use tokio::net::TcpListener;
 #[derive(Clone, Debug)]
 pub struct RequestListener<ChannelType> {
     keyboard_channel: ChannelType,
-    overlay: Overlay,
+    overlay_record: OverlayRecord,
 }
 
 impl<ChannelType> Layer for RequestListener<ChannelType> {
@@ -54,7 +54,7 @@ impl<ChannelType: KeyboardChannel + Clone + 'static> RequestListener<ChannelType
     }
 
     async fn show_overlay(State(listener): State<Self>) -> Json<OverlayDocument> {
-        let document = OverlayDocument::from(listener.overlay);
+        let document = OverlayDocument::from(listener.overlay_record);
         Json(document)
     }
 
@@ -89,11 +89,11 @@ impl<ChannelType: KeyboardChannel + Clone + 'static> request_listener::RequestLi
     }
 }
 
-impl<ChannelType> From<(ChannelType, Overlay)> for RequestListener<ChannelType> {
-    fn from((keyboard_channel, overlay): (ChannelType, Overlay)) -> Self {
+impl<ChannelType> From<(ChannelType, OverlayRecord)> for RequestListener<ChannelType> {
+    fn from((keyboard_channel, overlay_record): (ChannelType, OverlayRecord)) -> Self {
         Self {
             keyboard_channel,
-            overlay,
+            overlay_record,
         }
     }
 }
@@ -101,13 +101,12 @@ impl<ChannelType> From<(ChannelType, Overlay)> for RequestListener<ChannelType> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use evglow_application::port::device_hub::stroke::StrokeRecord;
+    use evglow_application::port::keyboard_channel::signal::ChannelSignal;
     use evglow_application::port::request_listener::{RequestListener as _, RequestServer as _};
-    use evglow_core_key::motion::KeyMotion;
-    use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
-    use evglow_core_keyboard::signal::KeyboardSignal;
-    use evglow_core_overlay::size::Size;
-    use evglow_core_overlay::tests::fixture::{magnitude_factory, overlay_factory};
-    use fixture::{ChannelFixture, Subscription, listener_factory, response_factory};
+    use fixture::{
+        ChannelFixture, Subscription, listener_factory, overlay_factory, response_factory,
+    };
     use futures::{SinkExt, StreamExt};
     use tokio::runtime::{Builder, Handle};
     use tokio::spawn;
@@ -117,7 +116,8 @@ mod tests {
     mod fixture {
         use super::*;
         use evglow_application::port::keyboard_channel;
-        use evglow_core_keyboard::event::KeyboardEvent;
+        use evglow_application::port::keyboard_channel::event::ViewerEvent;
+        use evglow_application::setting::overlay::OverlaySetting;
         use evglow_infrastructure_keyboard_channel_tokio::KeyboardChannel;
         use std::fmt;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -129,7 +129,7 @@ mod tests {
         impl keyboard_channel::Subscription for Subscription {
             type SubscriptionError = fmt::Error;
 
-            async fn try_read_event(&mut self) -> Result<KeyboardEvent, Self::SubscriptionError> {
+            async fn try_read_event(&mut self) -> Result<ViewerEvent, Self::SubscriptionError> {
                 Err(fmt::Error)
             }
         }
@@ -155,7 +155,7 @@ mod tests {
 
             async fn try_dispatch_signal(
                 &self,
-                _: KeyboardSignal,
+                _: ChannelSignal,
             ) -> Result<(), Self::KeyboardChannelError> {
                 Err(fmt::Error)
             }
@@ -167,11 +167,21 @@ mod tests {
             }
         }
 
+        pub fn overlay_factory() -> OverlayRecord {
+            let layout_name = Some(String::from("qwertz"));
+            let setting = OverlaySetting::from((
+                layout_name,
+                None,
+                Some(1860.0),
+                None,
+                Some(300.0),
+            ));
+            setting.try_compose_overlay().unwrap()
+        }
+
         pub fn listener_factory() -> RequestListener<KeyboardChannel> {
             let keyboard_channel = KeyboardChannel::from(&Handle::current());
-            let magnitude = magnitude_factory(300.0);
-            let overlay = overlay_factory(Size::Height { magnitude });
-            RequestListener::from((keyboard_channel, overlay))
+            RequestListener::from((keyboard_channel, overlay_factory()))
         }
 
         pub async fn response_factory(socket_address: SocketAddr, path: &str) -> String {
@@ -193,12 +203,10 @@ mod tests {
 
         runtime.block_on(async {
             for subscription_outcome in outcomes {
-                let magnitude = magnitude_factory(1.0);
-                let overlay = overlay_factory(Size::Scale { magnitude });
                 let keyboard_channel = ChannelFixture {
                     subscription_outcome,
                 };
-                let listener = RequestListener::from((keyboard_channel, overlay));
+                let listener = RequestListener::from((keyboard_channel, overlay_factory()));
                 let server = listener
                     .try_open_server(SERVER_ADDRESS.into())
                     .await
@@ -252,11 +260,14 @@ mod tests {
             spawn(server.try_serve_requests());
             let mut socket = connect_async(address).await.unwrap().0;
             let snapshot = socket.next().await.unwrap().unwrap();
-            let signal = [KeyMotion::Press, KeyMotion::Release].map(|key_motion| {
-                let key_stroke = key_stroke_factory("KEY_A", key_motion);
-                KeyboardSignal::Stroke { key_stroke }
-            });
-            let [press_signal, release_signal] = signal;
+            let key_name = String::from("KEY_A");
+            let press_record = StrokeRecord::Press {
+                key_name: key_name.clone(),
+            };
+            let release_record = StrokeRecord::Release { key_name };
+            let signals = [press_record, release_record]
+                .map(|stroke_record| ChannelSignal::Stroke { stroke_record });
+            let [press_signal, release_signal] = signals;
             let keyboard_channel = &listener.keyboard_channel;
             keyboard_channel
                 .try_dispatch_signal(press_signal.clone())

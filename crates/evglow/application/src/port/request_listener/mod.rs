@@ -1,5 +1,5 @@
 use core::error::Error;
-use domain_driven_design_core::port::DrivenPort;
+use domain_driven_design_application::port::DrivenPort;
 use std::net::SocketAddr;
 
 pub trait RequestServer: Send {
@@ -25,9 +25,9 @@ pub trait RequestListener: DrivenPort + Send + Sync {
 #[cfg(test)]
 pub(crate) mod tests {
     pub(crate) mod fixture {
-        use domain_driven_design_core::adapter::Adapter;
-        use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-        use domain_driven_design_core::port::{DrivenPort, Port};
+        use domain_driven_design_application::adapter::Adapter;
+        use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+        use domain_driven_design_application::port::{DrivenPort, Port};
         use std::fmt;
         use std::net::SocketAddr;
 

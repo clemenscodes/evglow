@@ -1,14 +1,18 @@
+pub mod event;
+pub mod signal;
+pub mod state;
+
 use core::error::Error;
-use domain_driven_design_core::port::DrivenPort;
-use evglow_core_keyboard::event::KeyboardEvent;
-use evglow_core_keyboard::signal::KeyboardSignal;
+use domain_driven_design_application::port::DrivenPort;
+use event::ViewerEvent;
+use signal::ChannelSignal;
 
 pub trait Subscription: Send {
     type SubscriptionError: Error + Send + Sync + 'static;
 
     fn try_read_event(
         &mut self,
-    ) -> impl Future<Output = Result<KeyboardEvent, Self::SubscriptionError>> + Send;
+    ) -> impl Future<Output = Result<ViewerEvent, Self::SubscriptionError>> + Send;
 }
 
 pub trait KeyboardChannel: DrivenPort + Send + Sync {
@@ -17,7 +21,7 @@ pub trait KeyboardChannel: DrivenPort + Send + Sync {
 
     fn try_dispatch_signal(
         &self,
-        signal: KeyboardSignal,
+        signal: ChannelSignal,
     ) -> impl Future<Output = Result<(), Self::KeyboardChannelError>> + Send;
 
     fn try_open_subscription(
@@ -28,11 +32,11 @@ pub trait KeyboardChannel: DrivenPort + Send + Sync {
 #[cfg(test)]
 pub(crate) mod tests {
     pub(crate) mod fixture {
-        use domain_driven_design_core::adapter::Adapter;
-        use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-        use domain_driven_design_core::port::{DrivenPort, Port};
-        use evglow_core_keyboard::event::KeyboardEvent;
-        use evglow_core_keyboard::signal::KeyboardSignal;
+        use crate::port::keyboard_channel::event::ViewerEvent;
+        use crate::port::keyboard_channel::signal::ChannelSignal;
+        use domain_driven_design_application::adapter::Adapter;
+        use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+        use domain_driven_design_application::port::{DrivenPort, Port};
         use std::fmt;
         use std::sync::{Arc, Mutex};
 
@@ -42,7 +46,7 @@ pub(crate) mod tests {
         impl crate::port::keyboard_channel::Subscription for Subscription {
             type SubscriptionError = fmt::Error;
 
-            async fn try_read_event(&mut self) -> Result<KeyboardEvent, Self::SubscriptionError> {
+            async fn try_read_event(&mut self) -> Result<ViewerEvent, Self::SubscriptionError> {
                 Err(fmt::Error)
             }
         }
@@ -50,7 +54,7 @@ pub(crate) mod tests {
         #[derive(Clone, Debug)]
         pub(crate) struct KeyboardChannel {
             pub(crate) outcome: Result<(), fmt::Error>,
-            pub(crate) signals: Arc<Mutex<Vec<KeyboardSignal>>>,
+            pub(crate) signals: Arc<Mutex<Vec<ChannelSignal>>>,
         }
 
         impl Default for KeyboardChannel {
@@ -73,7 +77,7 @@ pub(crate) mod tests {
         impl DrivenPort for KeyboardChannel {}
 
         impl KeyboardChannel {
-            pub(crate) fn signals(&self) -> Vec<KeyboardSignal> {
+            pub(crate) fn signals(&self) -> Vec<ChannelSignal> {
                 self.signals.lock().unwrap().clone()
             }
         }
@@ -84,7 +88,7 @@ pub(crate) mod tests {
 
             async fn try_dispatch_signal(
                 &self,
-                signal: KeyboardSignal,
+                signal: ChannelSignal,
             ) -> Result<(), Self::KeyboardChannelError> {
                 self.signals.lock().unwrap().push(signal);
                 self.outcome

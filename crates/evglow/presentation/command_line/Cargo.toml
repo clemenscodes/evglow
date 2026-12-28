@@ -13,8 +13,9 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-domain_driven_design_core.workspace = true
+domain_driven_design_application.workspace = true
 evglow_application.workspace = true
+evglow_infrastructure_concurrency_futures.workspace = true
 evglow_infrastructure_device_hub_evdev.workspace = true
 evglow_infrastructure_journal_tracing_subscriber.workspace = true
 evglow_infrastructure_keyboard_channel_tokio.workspace = true

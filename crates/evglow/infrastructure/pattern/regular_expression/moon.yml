@@ -7,4 +7,4 @@ layer: 'library'
 tags: ['crate', 'evglow', 'infrastructure']
 
 dependsOn:
-  - 'evglow_core_window'
+  - 'evglow_application'

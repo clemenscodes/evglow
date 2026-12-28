@@ -1,3 +1,3 @@
 # evglow_core_window
 
-A window of the desktop by its class and its title, and the specification that accepts a window whose class and title match their patterns. The syntax of a pattern is the port `Pattern`.
+The rule that accepts a focused window. `WindowMatch` states how the class and the title of a window match their patterns, and `WindowSpecification` decides from both.

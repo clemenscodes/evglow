@@ -1,10 +1,15 @@
+#![no_std]
+
+extern crate alloc;
+
 pub mod motion;
 pub mod set;
 pub mod stroke;
 
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
-use std::fmt;
+use alloc::string::String;
+use core::fmt;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Key {
@@ -39,9 +44,12 @@ impl fmt::Display for Key {
 pub mod tests {
     #[cfg(test)]
     use super::*;
+    #[cfg(test)]
+    use alloc::string::ToString;
 
     pub mod fixture {
         use crate::Key;
+        use alloc::string::String;
 
         pub fn key_factory(name: &str) -> Key {
             Key::from(String::from(name))

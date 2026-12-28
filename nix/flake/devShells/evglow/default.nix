@@ -16,7 +16,6 @@
   rustToolchain,
   shellcheck,
   statix,
-  test-processes,
 }:
 mkShellNoCC {
   name = "evglow";
@@ -42,7 +41,7 @@ mkShellNoCC {
 
   RUSTFMT = "${rust-formatter}/bin/rustfmt";
 
-  NATIVE_TEST_RUNNER = "${test-processes}/bin/test-processes";
+  NATIVE_TEST_RUNNER = "${gates}/bin/gates test";
 
   shellHook = ''
     git config hook.commit_gate.event commit-msg

@@ -1,11 +1,15 @@
+#![no_std]
+
+extern crate alloc;
+
 pub mod change;
 pub mod event;
 pub mod signal;
 pub mod visibility;
 
 use change::KeyboardChange;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 use event::KeyboardEvent;
 use evglow_core_key::motion::KeyMotion;
 use evglow_core_key::set::KeySet;
@@ -87,11 +91,13 @@ impl Keyboard {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
     use evglow_core_key::stroke::tests::fixture::key_stroke_factory;
     use evglow_core_key::tests::fixture::key_factory;
 
     mod fixture {
         use super::*;
+        use alloc::vec::Vec;
 
         pub fn press_factory(name: &str) -> KeyboardSignal {
             let key_stroke = key_stroke_factory(name, KeyMotion::Press);

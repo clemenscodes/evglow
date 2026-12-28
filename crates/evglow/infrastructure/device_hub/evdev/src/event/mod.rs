@@ -1,8 +1,6 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
 use evdev::{EventSummary, InputEvent};
-use evglow_core_key::Key;
-use evglow_core_key::motion::KeyMotion;
-use evglow_core_key::stroke::KeyStroke;
+use evglow_application::port::device_hub::stroke::StrokeRecord;
 
 #[derive(Clone, Debug, Copy)]
 pub(crate) struct DeviceEvent {
@@ -14,20 +12,20 @@ impl Layer for DeviceEvent {
 }
 
 impl DeviceEvent {
-    pub(crate) fn maybe_key_stroke(&self) -> Option<KeyStroke> {
+    pub(crate) fn maybe_stroke(&self) -> Option<StrokeRecord> {
         match self.event.destructure() {
-            EventSummary::Key(_, code, value) => Self::maybe_key_motion(value).map(|key_motion| {
-                let key = Key::from(format!("{code:?}"));
-                KeyStroke::from((key, key_motion))
-            }),
+            EventSummary::Key(_, code, value) => {
+                let key_name = format!("{code:?}");
+                Self::compose_stroke(key_name, value)
+            }
             _ => None,
         }
     }
 
-    fn maybe_key_motion(value: i32) -> Option<KeyMotion> {
+    fn compose_stroke(key_name: String, value: i32) -> Option<StrokeRecord> {
         match value {
-            0 => Some(KeyMotion::Release),
-            1 => Some(KeyMotion::Press),
+            0 => Some(StrokeRecord::Release { key_name }),
+            1 => Some(StrokeRecord::Press { key_name }),
             _ => None,
         }
     }

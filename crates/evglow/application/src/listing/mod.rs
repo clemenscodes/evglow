@@ -1,15 +1,11 @@
 use crate::port::device_hub::DeviceHub;
-use domain_driven_design_core::entity::Entity;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
-use evglow_core_device::Device;
-use evglow_core_device::kind::DeviceKind;
-use evglow_core_device::name::DeviceName;
-use evglow_core_device::physical_path::PhysicalPath;
+use crate::port::device_hub::record::DeviceRecord;
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DeviceListing {
-    devices: Vec<Device>,
+    device_records: Vec<DeviceRecord>,
 }
 
 impl Layer for DeviceListing {
@@ -21,17 +17,16 @@ impl DeviceListing {
     const ABSENT_NAME: &'static str = "<unknown>";
     const ABSENT_PATH: &'static str = "(none)";
 
-    fn compose_line(device: &Device) -> String {
-        let device_path = device.identity().text();
-        let name = device
-            .maybe_name()
-            .map_or(Self::ABSENT_NAME, DeviceName::text);
-        let physical_path = device
+    fn compose_line(device_record: &DeviceRecord) -> String {
+        let device_path = device_record.device_path();
+        let name = device_record.maybe_name().unwrap_or(Self::ABSENT_NAME);
+        let physical_path = device_record
             .maybe_physical_path()
-            .map_or_else(|| String::from(Self::ABSENT_PATH), PhysicalPath::to_string);
-        let hint = match device.device_kind() {
-            DeviceKind::Keyboard => "  ← keyboard",
-            DeviceKind::Peripheral => "",
+            .unwrap_or(Self::ABSENT_PATH);
+        let hint = if device_record.is_keyboard() {
+            "  ← keyboard"
+        } else {
+            ""
         };
         format!("{device_path:<28} {name:<40} {physical_path}{hint}")
     }
@@ -39,8 +34,8 @@ impl DeviceListing {
 
 impl<DeviceHubType: DeviceHub> From<&DeviceHubType> for DeviceListing {
     fn from(device_hub: &DeviceHubType) -> Self {
-        let devices = device_hub.read_devices().collect();
-        Self { devices }
+        let device_records = device_hub.read_devices().collect();
+        Self { device_records }
     }
 }
 
@@ -48,7 +43,7 @@ impl fmt::Display for DeviceListing {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let title = format!("{:<28} {:<40} PHYSICAL PATH", "PATH", "NAME");
         let rule = "-".repeat(Self::RULE_WIDTH);
-        let lines = self.devices.iter().map(Self::compose_line);
+        let lines = self.device_records.iter().map(Self::compose_line);
         let text = [title, rule].into_iter().chain(lines).collect::<Vec<_>>();
         write!(formatter, "{}", text.join("\n"))
     }
@@ -57,16 +52,15 @@ impl fmt::Display for DeviceListing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::port::device_hub::record::tests::fixture::record_factory;
     use crate::port::device_hub::tests::fixture::DeviceHub;
-    use evglow_core_device::path::DevicePath;
-    use evglow_core_device::tests::fixture::device_factory;
 
     #[test]
     fn a_listing_is_a_table_that_marks_every_keyboard() {
-        let device = device_factory("/dev/input/event3", "Wooting", "usb/input0");
-        let path = DevicePath::from(String::from("/dev/input/event4"));
-        let peripheral = Device::from((path, DeviceKind::Peripheral, None, None));
-        let device_hub = DeviceHub::from(vec![device, peripheral]);
+        let device_record = record_factory("/dev/input/event3", true);
+        let path = String::from("/dev/input/event4");
+        let peripheral = DeviceRecord::from((path, false, None, None));
+        let device_hub = DeviceHub::from(vec![device_record, peripheral]);
 
         let listing = DeviceListing::from(&device_hub);
 

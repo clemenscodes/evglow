@@ -2,10 +2,11 @@ mod error;
 
 pub use error::LayoutError;
 
+use alloc::string::String;
+use core::fmt;
 use core::str::FromStr;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::value_object::ValueObject;
-use std::fmt;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Copy, Default)]
 pub enum Layout {
@@ -47,6 +48,7 @@ impl fmt::Display for Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::ToString;
 
     #[test]
     fn a_layout_is_parsed_from_its_name_and_reads_as_it() {

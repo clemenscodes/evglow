@@ -1,0 +1,16 @@
+[package]
+name = "evglow_infrastructure_concurrency_futures"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+domain_driven_design_application.workspace = true
+evglow_application.workspace = true
+futures.workspace = true

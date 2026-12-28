@@ -3,10 +3,11 @@ use crate::choice::DeviceChoice;
 use crate::fragment::NameFragment;
 use crate::path::DevicePath;
 use crate::specification::HardwareKeyboardSpecification;
-use domain_driven_design_core::entity::Entity;
-use domain_driven_design_core::layer::{DomainLayer, Layer};
-use domain_driven_design_core::specification::{CandidateDecision, Specification};
-use domain_driven_design_core::value_object::ValueObject;
+use alloc::vec::Vec;
+use domain_driven_design_application::entity::Entity;
+use domain_driven_design_application::layer::{DomainLayer, Layer};
+use domain_driven_design_application::specification::{CandidateDecision, Specification};
+use domain_driven_design_application::value_object::ValueObject;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct DeviceSelection {
@@ -79,6 +80,7 @@ impl From<(Vec<DevicePath>, Vec<NameFragment>)> for DeviceSelection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::String;
 
     mod fixture {
         use super::*;

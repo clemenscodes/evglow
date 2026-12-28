@@ -1,6 +1,6 @@
 use crate::arguments::Arguments;
 use crate::service::{KeyboardService, ServiceError};
-use domain_driven_design_core::layer::{Layer, PresentationLayer};
+use domain_driven_design_application::layer::{Layer, PresentationLayer};
 use evglow_application::listing::DeviceListing;
 use evglow_application::port::journal::Journal;
 use evglow_application::port::journal::entry::JournalEntry;

@@ -1,10 +1,7 @@
 use crate::port::journal::severity::Severity;
 use crate::setting::Setting;
 use core::error::Error;
-use domain_driven_design_core::layer::{ApplicationLayer, Layer};
-use evglow_core_device::fragment::NameFragment;
-use evglow_core_device::path::DevicePath;
-use evglow_core_keyboard::visibility::Visibility;
+use domain_driven_design_application::layer::{ApplicationLayer, Layer};
 use std::fmt;
 use std::net::SocketAddr;
 
@@ -18,22 +15,21 @@ pub enum JournalEntry<'entry> {
     },
     Observation {
         device_name: &'entry str,
-        device_path: &'entry DevicePath,
+        device_path: &'entry str,
     },
     FragmentAbsence {
-        name_fragment: &'entry NameFragment,
+        name_fragment: &'entry str,
     },
     DeviceError {
-        device_path: &'entry DevicePath,
+        device_path: &'entry str,
         error: &'entry dyn Error,
     },
     StrokeError {
         device_name: &'entry str,
         error: &'entry dyn Error,
     },
-    Visibility {
-        visibility: Visibility,
-    },
+    Publicity,
+    Privacy,
     CompositorAbsence,
     CompositorError {
         error: &'entry dyn Error,
@@ -56,7 +52,8 @@ impl JournalEntry<'_> {
             Self::Setting { .. } => Severity::Information,
             Self::Address { .. } => Severity::Information,
             Self::Observation { .. } => Severity::Information,
-            Self::Visibility { .. } => Severity::Information,
+            Self::Publicity => Severity::Information,
+            Self::Privacy => Severity::Information,
             Self::FragmentAbsence { .. } => Severity::Caution,
             Self::DeviceError { .. } => Severity::Caution,
             Self::CompositorAbsence => Severity::Caution,
@@ -90,10 +87,8 @@ impl fmt::Display for JournalEntry<'_> {
             Self::StrokeError { device_name, error } => {
                 write!(formatter, "read error on {device_name:?}: {error}")
             }
-            Self::Visibility { visibility } => match visibility {
-                Visibility::Publicity => write!(formatter, "active, resuming key events"),
-                Visibility::Privacy => write!(formatter, "privacy mode, suppressing key events"),
-            },
+            Self::Publicity => write!(formatter, "active, resuming key events"),
+            Self::Privacy => write!(formatter, "privacy mode, suppressing key events"),
             Self::CompositorAbsence => write!(
                 formatter,
                 "Hyprland IPC not available, the window filter is disabled"
@@ -113,10 +108,9 @@ mod tests {
     fn an_entry_has_a_severity_and_a_text() {
         let setting = Setting::default();
         let socket_address = SocketAddr::from(([0, 0, 0, 0], 7331));
-        let device_path = DevicePath::from(String::from("/dev/input/event4"));
-        let device_path = &device_path;
+        let device_path = "/dev/input/event4";
         let device_name = "xremap";
-        let name_fragment = NameFragment::from(String::from("razer"));
+        let name_fragment = "razer";
         let error: &dyn Error = &fmt::Error;
         let entries = [
             JournalEntry::Setting { setting: &setting },
@@ -125,15 +119,9 @@ mod tests {
                 device_name,
                 device_path,
             },
-            JournalEntry::Visibility {
-                visibility: Visibility::Publicity,
-            },
-            JournalEntry::Visibility {
-                visibility: Visibility::Privacy,
-            },
-            JournalEntry::FragmentAbsence {
-                name_fragment: &name_fragment,
-            },
+            JournalEntry::Publicity,
+            JournalEntry::Privacy,
+            JournalEntry::FragmentAbsence { name_fragment },
             JournalEntry::DeviceError { device_path, error },
             JournalEntry::CompositorAbsence,
             JournalEntry::StrokeError { device_name, error },

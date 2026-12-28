@@ -10,8 +10,5 @@ workspace = true
 [lib]
 path = "src/lib.rs"
 
-[features]
-fixture = []
-
 [dependencies]
-domain_driven_design_core.workspace = true
+domain_driven_design_application.workspace = true

@@ -1,7 +1,5 @@
-use domain_driven_design_core::layer::{InfrastructureLayer, Layer};
-use evglow_core_overlay::Overlay;
-use evglow_core_overlay::magnitude::Magnitude;
-use evglow_core_overlay::size::Size;
+use domain_driven_design_application::layer::{InfrastructureLayer, Layer};
+use evglow_application::setting::overlay::record::OverlayRecord;
 use serde::Serialize;
 
 #[derive(Clone, Debug, PartialEq, PartialOrd, Serialize)]
@@ -20,16 +18,13 @@ impl Layer for OverlayDocument {
     type Layer = InfrastructureLayer;
 }
 
-impl From<Overlay> for OverlayDocument {
-    fn from(overlay: Overlay) -> Self {
-        let layout = overlay.layout().to_string();
-        let position = overlay.position();
-        let x_axis = position.x_axis().value();
-        let y_axis = position.y_axis().value();
-        let (scale, maybe_height) = match overlay.size() {
-            Size::Scale { magnitude } => (magnitude.decimal().value(), None),
-            Size::Height { magnitude } => (Magnitude::UNIT, Some(magnitude.decimal().value())),
-        };
+impl From<OverlayRecord> for OverlayDocument {
+    fn from(overlay_record: OverlayRecord) -> Self {
+        let layout = String::from(overlay_record.layout_name());
+        let x_axis = overlay_record.x_axis();
+        let y_axis = overlay_record.y_axis();
+        let scale = overlay_record.scale();
+        let maybe_height = overlay_record.maybe_height();
         Self {
             layout,
             x_axis,
@@ -43,16 +38,19 @@ impl From<Overlay> for OverlayDocument {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use evglow_core_overlay::tests::fixture::{magnitude_factory, overlay_factory};
+    use evglow_application::setting::overlay::OverlaySetting;
     use serde_json::json;
 
     #[test]
     fn a_scale_and_a_height_are_documents() {
-        let magnitude = magnitude_factory(300.0);
-        let sizes = [Size::Scale { magnitude }, Size::Height { magnitude }];
+        let layout_name = Some(String::from("qwertz"));
+        let y_axis = Some(1860.0);
+        let settings = [(Some(300.0), None), (None, Some(300.0))].map(|(scale, height)| {
+            OverlaySetting::from((layout_name.clone(), None, y_axis, scale, height))
+        });
 
-        let documents = sizes
-            .map(overlay_factory)
+        let documents = settings
+            .map(|setting| setting.try_compose_overlay().unwrap())
             .map(OverlayDocument::from)
             .map(|document| json!(document));
 
