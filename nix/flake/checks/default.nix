@@ -26,16 +26,30 @@ let
       inputs = [ ];
       environment = { };
       features = [ ];
+      kernelModules = [ ];
       tools = [ ];
     }
     // optionalAttrs (crate ? check) (callPackage crate.check { });
+  selectMachine =
+    crate: check:
+    let
+      inherit (checkSetting crate) kernelModules;
+    in
+    if kernelModules == [ ] then
+      check
+    else
+      callPackage ./virtual_machine { inherit check kernelModules; };
   composeChecks =
     prefix: composeCheck:
-    listToAttrs (map (crate: nameValuePair "${prefix}${crate.name}" (composeCheck crate)) crates);
+    listToAttrs (
+      map (
+        crate: nameValuePair "${prefix}${crate.name}" (selectMachine crate (composeCheck crate))
+      ) crates
+    );
   crateChecks = composeChecks "" (
     crate:
     callPackage ./crate {
-      inherit craneLibrary;
+      inherit craneLibrary gates;
       inherit (crate) name;
       inherit (checkSetting crate)
         inputs
@@ -58,6 +72,7 @@ let
         features
         tools
         ;
+      endToEnd = isEndToEnd crate;
       source = crateSource (crate // { paths = crate.paths ++ [ "gates.toml" ]; });
     }
   );

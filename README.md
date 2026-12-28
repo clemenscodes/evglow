@@ -337,4 +337,4 @@ cargo run -- --list-devices
 moon ci --downstream deep --include-relations   # the gate
 ```
 
-`CLAUDE.md` and the documents in `docs` state the rules of the repository. The tests of `device_hub/evdev` create virtual devices and need `/dev/uinput`, so the pure checks of that crate do not run in the sandbox of Nix.
+`CLAUDE.md` and the documents in `docs` state the rules of the repository. The tests of `device_hub/evdev` create virtual devices and need `/dev/uinput`, so the pure checks of that crate run in a virtual machine and need `kvm`.

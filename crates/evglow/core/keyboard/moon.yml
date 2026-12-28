@@ -4,7 +4,7 @@ id: 'evglow_core_keyboard'
 language: 'rust'
 stack: 'systems'
 layer: 'library'
-tags: ['crate', 'evglow', 'domain']
+tags: ['crate', 'evglow', 'domain', 'nostd']
 
 dependsOn:
   - 'evglow_core_key'

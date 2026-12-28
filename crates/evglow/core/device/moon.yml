@@ -4,4 +4,4 @@ id: 'evglow_core_device'
 language: 'rust'
 stack: 'systems'
 layer: 'library'
-tags: ['crate', 'evglow', 'domain']
+tags: ['crate', 'evglow', 'domain', 'nostd']

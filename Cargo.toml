@@ -27,6 +27,7 @@ license = "MIT"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+warnings = "deny"
 
 [workspace.lints.clippy]
 
@@ -35,8 +36,8 @@ name = "evglow"
 
 [workspace.dependencies]
 domain_driven_design_application = { git = "https://github.com/clemenscodes/ddd" }
-clap ={ version = "=4.6.6", features = ["derive", "env", "string"] }
-tokio = { version = "=1.54.1", default-features = false, features = ["rt", "sync"] }
+clap ={ version = "=4.6.10", features = ["derive", "env", "string"] }
+tokio = { version = "=1.55.1", default-features = false, features = ["rt", "sync"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "json", "tokio", "ws"] }
 evdev = { version = "=0.13.2", features = ["tokio"] }
 futures = "=0.3.34"
