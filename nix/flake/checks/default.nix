@@ -76,6 +76,24 @@ let
       source = crateSource (crate // { paths = crate.paths ++ [ "gates.toml" ]; });
     }
   );
+  clippyChecks = listToAttrs (
+    map (
+      crate:
+      nameValuePair "clippy-${crate.name}" (
+        callPackage ./clippy {
+          inherit craneLibrary;
+          inherit (crate) name;
+          inherit (checkSetting crate)
+            inputs
+            environment
+            features
+            tools
+            ;
+          source = crateSource crate;
+        }
+      )
+    ) crates
+  );
   compilationChecks = listToAttrs (
     concatMap (
       crate:
@@ -92,7 +110,7 @@ let
       ) (crate.compilationTargets or { })
     ) crates
   );
-  crateOutputs = crateChecks // coverageChecks // compilationChecks;
+  crateOutputs = crateChecks // coverageChecks // clippyChecks // compilationChecks;
 in
 crateOutputs
 // {
